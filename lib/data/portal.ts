@@ -398,7 +398,9 @@ export type PortalSubmission = {
   feedback: string | null;
   submitted_at: string;
   reviewed_at: string | null;
-  has_video: boolean;
+  has_file: boolean;
+  file_name: string | null;
+  file_mime: string | null;
 };
 
 /** The student's own submissions with marks and feedback. */
@@ -412,7 +414,7 @@ export async function getPortalAssignments(
   const { data } = await supabase
     .from("submissions")
     .select(
-      "id, status, marks, feedback, submitted_at, reviewed_at, video_key, video_url, assignment:topic_assignments(title, instructions, session_type, topic:topics(name, module:modules(name, level:levels(name))))",
+      "id, status, marks, feedback, submitted_at, reviewed_at, video_key, video_url, file_name, file_mime, file_size, assignment:topic_assignments(title, instructions, session_type, topic:topics(name, module:modules(name, level:levels(name))))",
     )
     .eq("student_id", student.id)
     .order("submitted_at", { ascending: false });
@@ -453,7 +455,9 @@ export async function getPortalAssignments(
       feedback: (record.feedback as string | null) ?? null,
       submitted_at: String(record.submitted_at),
       reviewed_at: (record.reviewed_at as string | null) ?? null,
-      has_video: Boolean(record.video_key ?? record.video_url),
+      has_file: Boolean(record.file_name ?? record.video_key ?? record.video_url),
+      file_name: (record.file_name as string | null) ?? null,
+      file_mime: (record.file_mime as string | null) ?? null,
     };
   });
 }
@@ -472,6 +476,9 @@ export type PortalAssignmentTask = {
     marks: number | null;
     feedback: string | null;
     video_key: string | null;
+    file_name: string | null;
+    file_mime: string | null;
+    file_size: number | null;
     submitted_at: string;
     due_at: string | null;
   } | null;
@@ -499,7 +506,7 @@ export async function getPortalAssignmentTasks(profileId: string): Promise<Porta
       .order("created_at", { ascending: false }),
     supabase
       .from("submissions")
-      .select("id, assignment_id, status, marks, feedback, video_key, submitted_at, due_at")
+      .select("id, assignment_id, status, marks, feedback, video_key, file_name, file_mime, file_size, submitted_at, due_at")
       .eq("student_id", student.id),
   ]);
 
@@ -540,6 +547,9 @@ export async function getPortalAssignmentTasks(profileId: string): Promise<Porta
         marks: sub.marks === null ? null : Number(sub.marks),
         feedback: (sub.feedback as string | null) ?? null,
         video_key: (sub.video_key as string | null) ?? null,
+        file_name: (sub.file_name as string | null) ?? null,
+        file_mime: (sub.file_mime as string | null) ?? null,
+        file_size: sub.file_size == null ? null : Number(sub.file_size),
         submitted_at: String(sub.submitted_at),
         due_at: (sub.due_at as string | null) ?? null,
       } : null,

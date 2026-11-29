@@ -208,6 +208,9 @@ export interface Submission {
   assignment_id: string;
   video_url: string | null;
   video_key: string | null;
+  file_name: string | null;
+  file_mime: string | null;
+  file_size: number | null;
   status: SubmissionStatus;
   marks: number | null;
   feedback: string | null;

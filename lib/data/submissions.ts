@@ -10,7 +10,7 @@ export async function getOwnerSubmissions(filters?: { status?: string; batch?: s
   let query = supabase
     .from("submissions")
     .select(
-      "id, status, marks, feedback, submitted_at, reviewed_at, video_key, text_answer, is_late, student:students(id, full_name, student_code, photo_url, student_number), assignment:topic_assignments(id, title, max_marks, topic:topics(name, module:modules(name, level:levels(name, session_type))))",
+      "id, status, marks, feedback, submitted_at, reviewed_at, video_key, file_name, file_mime, file_size, text_answer, is_late, student:students(id, full_name, student_code, photo_url, student_number), assignment:topic_assignments(id, title, max_marks, topic:topics(name, module:modules(name, level:levels(name, session_type))))",
     )
     .order("submitted_at", { ascending: false })
     .limit(200);

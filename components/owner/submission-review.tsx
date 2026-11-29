@@ -1,14 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { ExternalLinkIcon, SearchIcon } from "lucide-react";
+import { DownloadIcon, ExternalLinkIcon, FileIcon, SearchIcon } from "lucide-react";
 
-import { getSubmissionFileUrlAction, reviewSubmissionAction } from "@/lib/actions/submissions";
+import { reviewSubmissionAction } from "@/lib/actions/submissions";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,6 +16,13 @@ import { Textarea } from "@/components/ui/textarea";
 
 type Row = Record<string, unknown>;
 type Batch = { id: string; name: string };
+
+function formatBytes(bytes: unknown) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export function SubmissionReview({
   submissions,
@@ -37,27 +43,21 @@ export function SubmissionReview({
   const [marks, setMarks] = useState<string>(String(first?.marks ?? ""));
   const [feedback, setFeedback] = useState(String(first?.feedback ?? ""));
   const [search, setSearch] = useState(currentQuery);
-  const [filePreview, setFilePreview] = useState<{ key: string; url?: string; error?: string } | null>(null);
   const [isPending, startTransition] = useTransition();
-  const [filePending, startFileTransition] = useTransition();
 
   const selected = submissions.find((s) => String(s.id) === selectedId) ?? submissions[0];
   const student = selected?.student as Row | null;
   const assignment = selected?.assignment as Row | null;
   const level = selected?.level as Row | null;
   const studentBatches = (selected?.studentBatches as Batch[] | undefined) ?? [];
-  const selectedKey = selected?.video_key ? String(selected.video_key) : "";
-
-  useEffect(() => {
-    if (!selectedKey) return;
-    let cancelled = false;
-    getSubmissionFileUrlAction(selectedKey).then((res) => {
-      if (cancelled) return;
-      if (res.ok) setFilePreview({ key: selectedKey, url: res.data.url });
-      else setFilePreview({ key: selectedKey, error: res.error });
-    });
-    return () => { cancelled = true; };
-  }, [selectedKey]);
+  const fileName = selected?.file_name ? String(selected.file_name) : "";
+  const fileMime = selected?.file_mime ? String(selected.file_mime) : "";
+  const hasFile = Boolean(fileName || selected?.video_key);
+  const fileUrl = selected ? `/api/submissions/${String(selected.id)}/file` : "";
+  const downloadUrl = selected ? `/api/submissions/${String(selected.id)}/file?download=1` : "";
+  const isImage = fileMime.startsWith("image/");
+  const isPdf = fileMime === "application/pdf";
+  const isVideo = fileMime.startsWith("video/");
 
   function pushFilters(next: { status?: string; batch?: string; q?: string }) {
     const params = new URLSearchParams();
@@ -80,15 +80,7 @@ export function SubmissionReview({
         status,
       });
       if (!res.ok) toast.error(res.error);
-      else { toast.success(res.message ?? "Saved"); }
-    });
-  }
-
-  function openFile(key: string) {
-    startFileTransition(async () => {
-      const res = await getSubmissionFileUrlAction(key);
-      if (!res.ok) { toast.error(res.error); return; }
-      window.open(res.data.url, "_blank", "noopener,noreferrer");
+      else { toast.success(res.message ?? "Saved"); router.refresh(); }
     });
   }
 
@@ -189,27 +181,34 @@ export function SubmissionReview({
                   {selected.text_answer ? <p><span className="text-muted-foreground">Note:</span> {String(selected.text_answer)}</p> : null}
                 </div>
 
-                {selected.video_key ? (
-                  <div className="space-y-2">
-                    {filePreview?.key === selectedKey && filePreview.url ? (
-                      /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(selectedKey) ? (
-                        <img src={filePreview.url} alt="Submission" className="max-h-80 w-full rounded-lg border object-contain bg-muted/20" />
-                      ) : (
-                        <video src={filePreview.url} controls playsInline className="max-h-80 w-full rounded-lg border bg-black" />
-                      )
-                    ) : filePreview?.key === selectedKey && filePreview.error ? (
-                      <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                        {filePreview.error}
-                      </div>
+                {hasFile ? (
+                  <div className="space-y-2 rounded-lg border p-3">
+                    <div className="flex items-center gap-2 text-xs font-medium">
+                      <FileIcon className="size-3.5" />
+                      <span className="truncate">{fileName || "Submitted file"}</span>
+                      {selected.file_size ? <span className="text-muted-foreground">({formatBytes(selected.file_size)})</span> : null}
+                    </div>
+                    {fileName ? (
+                      <>
+                        {isImage && <img src={fileUrl} alt={fileName} className="max-h-80 w-full rounded-lg border object-contain bg-muted/20" />}
+                        {isPdf && <iframe src={fileUrl} title={fileName} className="h-80 w-full rounded-lg border bg-muted/20" />}
+                        {isVideo && <video src={fileUrl} controls playsInline className="max-h-80 w-full rounded-lg border bg-black" />}
+                        {!isImage && !isPdf && !isVideo && (
+                          <div className="rounded-lg border bg-muted/20 p-4 text-sm text-muted-foreground">
+                            Preview not available for this file type. Use Download.
+                          </div>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          <a href={fileUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                            <ExternalLinkIcon className="size-4" /> Open file
+                          </a>
+                          <a href={downloadUrl} download className={buttonVariants({ variant: "outline", size: "sm" })}>
+                            <DownloadIcon className="size-4" /> Download
+                          </a>
+                        </div>
+                      </>
                     ) : (
-                      <div className="flex h-40 items-center justify-center rounded-lg border bg-muted/20 text-sm text-muted-foreground">
-                        Loading preview...
-                      </div>
-                    )}
-                    {filePreview?.key === selectedKey && filePreview.url && (
-                      <Button type="button" variant="outline" size="sm" onClick={() => openFile(String(selected.video_key))} disabled={filePending}>
-                        <ExternalLinkIcon className="size-4" /> {filePending ? "Opening..." : "Open in new tab"}
-                      </Button>
+                      <p className="text-xs text-muted-foreground">Legacy file reference found, but no DB file is stored for this submission.</p>
                     )}
                   </div>
                 ) : (
