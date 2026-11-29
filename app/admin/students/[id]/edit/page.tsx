@@ -43,9 +43,6 @@ export default async function EditStudentPage({ params }: { params: Promise<{ id
           batch_ids: enrollments,
           monthly_fee: Number(student.monthly_fee),
           admission_fee: 0,
-          discount: Number(student.discount),
-          discount_type: "amount",
-          discount_reason: "",
           notes: student.notes ?? "",
           status: student.status,
         }}

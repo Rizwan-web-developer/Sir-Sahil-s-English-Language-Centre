@@ -57,9 +57,6 @@ export function StudentForm({ batches, initial, mode = "create", instituteName, 
       batch_ids: initial?.batch_ids ?? [],
       monthly_fee: initial?.monthly_fee ?? 0,
       admission_fee: initial?.admission_fee ?? 0,
-      discount: initial?.discount ?? 0,
-      discount_type: initial?.discount_type ?? "amount",
-      discount_reason: initial?.discount_reason ?? "",
       notes: initial?.notes ?? "",
       status: initial?.status ?? "active",
       password: "",
@@ -257,15 +254,6 @@ export function StudentForm({ batches, initial, mode = "create", instituteName, 
           </div>
           <div className="space-y-2"><Label htmlFor="monthly_fee">Monthly fee (PKR)</Label><Input id="monthly_fee" type="number" min="0" {...form.register("monthly_fee")} /></div>
           <div className="space-y-2"><Label htmlFor="admission_fee">Admission fee (PKR)</Label><Input id="admission_fee" type="number" min="0" {...form.register("admission_fee")} /></div>
-          <div className="space-y-2"><Label htmlFor="discount">Discount</Label><Input id="discount" type="number" min="0" {...form.register("discount")} /></div>
-          <div className="space-y-2">
-            <Label>Discount type</Label>
-            <Select value={form.watch("discount_type")} onValueChange={(v) => form.setValue("discount_type", (v as "amount" | "percent") ?? "amount")}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="amount">Amount</SelectItem><SelectItem value="percent">Percent</SelectItem></SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2 md:col-span-2"><Label htmlFor="discount_reason">Discount reason</Label><Input id="discount_reason" {...form.register("discount_reason")} /></div>
           <div className="space-y-2 md:col-span-2">
             <Label>Assign batches</Label>
             <div className="grid gap-2 sm:grid-cols-2">

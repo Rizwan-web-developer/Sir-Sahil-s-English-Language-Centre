@@ -115,11 +115,6 @@ export async function createStudentAction(
     return { ok: false, error: authError?.message ?? "Could not create student login." };
   }
 
-  const discountAmount =
-    values.discount_type === "percent"
-      ? Math.min(values.monthly_fee, (values.monthly_fee * values.discount) / 100)
-      : values.discount;
-
   const { data: student, error: insertError } = await supabase
     .from("students")
     .insert({
@@ -136,8 +131,8 @@ export async function createStudentAction(
       admission_date: values.admission_date,
       status: values.status ?? "active",
       monthly_fee: values.monthly_fee,
-      discount: discountAmount,
-      notes: [values.notes, values.discount_reason ? `Discount reason: ${values.discount_reason}` : null, values.admission_fee ? `Admission fee: PKR ${values.admission_fee}` : null]
+      discount: 0,
+      notes: [values.notes, values.admission_fee ? `Admission fee: PKR ${values.admission_fee}` : null]
         .filter(Boolean)
         .join("\n") || null,
       is_archived: false,
@@ -205,10 +200,6 @@ export async function updateStudentAction(
   }
 
   const supabase = await createClient();
-  const discountAmount =
-    values.discount_type === "percent"
-      ? Math.min(values.monthly_fee, (values.monthly_fee * values.discount) / 100)
-      : values.discount;
 
   const { error } = await supabase
     .from("students")
@@ -225,7 +216,6 @@ export async function updateStudentAction(
       admission_date: values.admission_date,
       status: values.status ?? "active",
       monthly_fee: values.monthly_fee,
-      discount: discountAmount,
       notes: values.notes || null,
     })
     .eq("id", id);

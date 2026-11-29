@@ -37,9 +37,6 @@ export const studentFormSchema = z.object({
   batch_ids: z.array(z.string().uuid()).optional().default([]),
   monthly_fee: z.coerce.number().min(0, "Monthly fee cannot be negative.").default(0),
   admission_fee: z.coerce.number().min(0).optional().default(0),
-  discount: z.coerce.number().min(0, "Discount cannot be negative.").default(0),
-  discount_type: z.enum(["amount", "percent"]).optional().default("amount"),
-  discount_reason: z.string().trim().max(300).optional().or(z.literal("")),
   notes: z.string().trim().max(2000).optional().or(z.literal("")),
   status: studentStatusSchema.optional().default("active"),
   /** Login password set at creation time. Required on create, optional on edit. */
