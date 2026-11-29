@@ -4,7 +4,6 @@ import { WalletIcon } from "lucide-react";
 
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
-import { GenerateDuesButton } from "@/components/fees/generate-dues-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,10 +25,7 @@ export default async function FeesPage() {
         title="Fees & recovery"
         description="Monthly dues, collections, and overdue recovery."
         actions={
-          <div className="flex flex-wrap gap-2">
-            <GenerateDuesButton />
-            <Button nativeButton={false} render={<Link href="/admin/fees/collect" />}>Collect fee</Button>
-          </div>
+          <Button nativeButton={false} render={<Link href="/admin/fees/collect" />}>Collect fee</Button>
         }
       />
 
@@ -48,7 +44,7 @@ export default async function FeesPage() {
               <TableHeader><TableRow><TableHead>Student</TableHead><TableHead>Phone</TableHead><TableHead>Month</TableHead><TableHead>Balance</TableHead><TableHead>Days overdue</TableHead><TableHead>Status</TableHead><TableHead /></TableRow></TableHeader>
               <TableBody>
                 {data.defaulters.length === 0 ? (
-                  <TableRow><TableCell colSpan={7} className="text-muted-foreground">No pending dues. Generate dues or check back later.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={7} className="text-muted-foreground">No pending dues. Invoices are generated automatically for active students.</TableCell></TableRow>
                 ) : data.defaulters.map((r) => {
                   const row = r as Record<string, unknown>;
                   const student = row.student as Record<string, unknown> | null;

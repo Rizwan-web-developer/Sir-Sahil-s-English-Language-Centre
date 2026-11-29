@@ -5,7 +5,85 @@ import { todayInKarachi, currentMonthStart } from "@/lib/format";
 
 type AnyRow = Record<string, unknown>;
 
+/** Day of the month when the invoice becomes overdue. */
+const FEE_DUE_DAY = 10;
+
+/**
+ * Create the current month's invoice for every active student that does not
+ * have one yet, and move pending invoices past their due date to overdue.
+ *
+ * Called from the fees screens so dues appear automatically — there is no
+ * manual "generate dues" step any more. The unique constraint on
+ * (student_id, period_month) keeps concurrent calls safe.
+ */
+export async function ensureMonthlyDues(options: { periodMonth?: string; studentId?: string } = {}) {
+  const supabase = await createClient();
+  const periodMonth = (options.periodMonth ?? currentMonthStart()).slice(0, 7) + "-01";
+  const today = todayInKarachi();
+
+  let studentsQuery = supabase
+    .from("students")
+    .select("id, monthly_fee, discount")
+    .eq("is_archived", false)
+    .eq("status", "active");
+  if (options.studentId) studentsQuery = studentsQuery.eq("id", options.studentId);
+
+  let existingQuery = supabase
+    .from("fee_records")
+    .select("id, student_id, status, due_date")
+    .eq("period_month", periodMonth);
+  if (options.studentId) existingQuery = existingQuery.eq("student_id", options.studentId);
+
+  const [{ data: students, error: studentsError }, { data: existing, error: existingError }] = await Promise.all([
+    studentsQuery,
+    existingQuery,
+  ]);
+
+  if (studentsError || existingError) return { created: 0, updated: 0 };
+
+  const existingByStudent = new Map<string, AnyRow>();
+  for (const row of existing ?? []) {
+    const r = row as AnyRow;
+    existingByStudent.set(String(r.student_id), r);
+  }
+
+  const dueDate = `${periodMonth.slice(0, 7)}-${String(FEE_DUE_DAY).padStart(2, "0")}`;
+  const rows = (students ?? [])
+    .map((row) => row as AnyRow)
+    .filter((student) => !existingByStudent.has(String(student.id)))
+    .filter((student) => Number(student.monthly_fee ?? 0) > 0)
+    .map((student) => ({
+      student_id: String(student.id),
+      period_month: periodMonth,
+      amount_due: Number(student.monthly_fee ?? 0),
+      discount: Number(student.discount ?? 0),
+      amount_paid: 0,
+      due_date: dueDate,
+      status: dueDate < today ? ("overdue" as const) : ("pending" as const),
+    }));
+
+  if (rows.length > 0) {
+    const { error } = await supabase
+      .from("fee_records")
+      .upsert(rows, { onConflict: "student_id,period_month", ignoreDuplicates: true });
+    if (error) return { created: 0, updated: 0 };
+  }
+
+  // Keep statuses honest after the due date passes.
+  const overdueIds = (existing ?? [])
+    .map((row) => row as AnyRow)
+    .filter((r) => String(r.status) === "pending" && String(r.due_date) < today)
+    .map((r) => String(r.id));
+  if (overdueIds.length > 0) {
+    await supabase.from("fee_records").update({ status: "overdue" }).in("id", overdueIds);
+  }
+
+  return { created: rows.length, updated: overdueIds.length };
+}
+
 export async function getFeeDashboard() {
+  // Auto-generate this month's dues before reading the dashboard.
+  await ensureMonthlyDues();
   const supabase = await createClient();
   const month = currentMonthStart();
   const today = todayInKarachi();
@@ -39,6 +117,8 @@ export async function getFeeDashboard() {
 }
 
 export async function getStudentFeeRecords(studentId: string) {
+  // Make sure the current month exists before listing pending records.
+  await ensureMonthlyDues({ studentId });
   const supabase = await createClient();
   const [{ data: records }, { data: payments }] = await Promise.all([
     supabase.from("fee_records").select("*").eq("student_id", studentId).order("period_month", { ascending: true }),

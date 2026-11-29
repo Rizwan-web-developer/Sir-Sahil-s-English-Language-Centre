@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requireRole, requireStaff } from "@/lib/auth/session";
+import { ensureMonthlyDues } from "@/lib/data/fees";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -165,8 +166,12 @@ export async function createStudentAction(
     await supabase.from("batch_students").upsert(rows, { onConflict: "batch_id,student_id" });
   }
 
+  // Create this student's current-month invoice immediately.
+  await ensureMonthlyDues({ studentId: student.id });
+
   revalidatePath("/admin/students");
   revalidatePath("/admin/batches");
+  revalidatePath("/admin/fees");
   return {
     ok: true,
     data: {

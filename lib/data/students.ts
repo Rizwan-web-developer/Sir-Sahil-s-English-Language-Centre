@@ -1,5 +1,6 @@
 import "server-only";
 
+import { ensureMonthlyDues } from "@/lib/data/fees";
 import { createClient } from "@/lib/supabase/server";
 import type { Student, StudentStatus } from "@/types/domain";
 
@@ -32,6 +33,8 @@ function first<T>(value: T | T[] | null | undefined): T | null {
 export async function getStudentsList(
   filters: StudentListFilters,
 ): Promise<StudentListResult> {
+  // Keep each student's fee status current without a manual generate step.
+  await ensureMonthlyDues();
   const supabase = await createClient();
   const page = Math.max(1, filters.page ?? 1);
   const pageSize = Math.min(50, Math.max(1, filters.pageSize ?? 20));
@@ -144,6 +147,7 @@ export async function getStudentById(id: string) {
 }
 
 export async function getStudentDetail(id: string) {
+  await ensureMonthlyDues({ studentId: id });
   const supabase = await createClient();
   const [studentRes, batchesRes, attendanceRes, feesRes, paymentsRes, levelsRes] = await Promise.all([
     supabase.from("students").select("*").eq("id", id).maybeSingle(),

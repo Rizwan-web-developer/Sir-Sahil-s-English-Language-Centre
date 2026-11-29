@@ -17,10 +17,6 @@ export const feeStatusSchema = z.enum([
   "overdue",
 ]);
 
-export const generateDuesSchema = z.object({
-  period_month: z.string().regex(/^\d{4}-\d{2}-01$/, "Use first day of month (YYYY-MM-01)."),
-});
-
 export const collectPaymentSchema = z.object({
   student_id: z.string().uuid(),
   fee_record_ids: z.array(z.string().uuid()).min(1, "Select at least one fee record."),

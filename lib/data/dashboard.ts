@@ -1,5 +1,6 @@
 import "server-only";
 
+import { ensureMonthlyDues } from "@/lib/data/fees";
 import {
   currentMonthStart,
   isoDayOfWeek,
@@ -31,6 +32,7 @@ export type AdminOverview = {
 };
 
 export async function getAdminOverview(): Promise<AdminOverview> {
+  await ensureMonthlyDues();
   const supabase = await createClient();
   const today = todayInKarachi();
   const monthStart = currentMonthStart();

@@ -94,7 +94,7 @@ export default async function PortalFeesPage() {
         <EmptyState
           icon={WalletIcon}
           title={t.empty.feesTitle}
-          description="Reception generates your monthly invoice on the 1st. It will appear here with every receipt."
+          description="Your monthly invoice appears here automatically, along with every receipt."
         />
       ) : (
         <div className="space-y-3">

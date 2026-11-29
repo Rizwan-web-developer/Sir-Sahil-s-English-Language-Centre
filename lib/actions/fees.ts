@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { requireRole, requireStaff } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { collectPaymentSchema, generateDuesSchema, voidPaymentSchema, type CollectPaymentInput } from "@/lib/validation/fees";
+import { collectPaymentSchema, voidPaymentSchema, type CollectPaymentInput } from "@/lib/validation/fees";
 
 type ActionResult<T = undefined> =
   | { ok: true; data: T; message?: string }
@@ -34,52 +34,6 @@ function computeStatus(amountDue: number, discount: number, amountPaid: number, 
   if (amountPaid > 0) return "partial" as const;
   if (dueDate < today) return "overdue" as const;
   return "pending" as const;
-}
-
-export async function generateDuesAction(raw: { period_month: string }): Promise<ActionResult<{ created: number; skipped: number }>> {
-  await requireStaff();
-  const parsed = generateDuesSchema.safeParse(raw);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid month." };
-  const periodMonth = parsed.data.period_month;
-  const supabase = await createClient();
-
-  const { data: students, error: sErr } = await supabase
-    .from("students")
-    .select("id, monthly_fee, discount, status, is_archived")
-    .eq("is_archived", false)
-    .eq("status", "active");
-  if (sErr) return { ok: false, error: sErr.message };
-
-  const { data: existing } = await supabase
-    .from("fee_records")
-    .select("student_id")
-    .eq("period_month", periodMonth);
-  const existingSet = new Set((existing ?? []).map((r) => String((r as { student_id: string }).student_id)));
-
-  const dueDay = 10;
-  const dueDate = `${periodMonth.slice(0, 7)}-${String(dueDay).padStart(2, "0")}`;
-  const rows = (students ?? [])
-    .filter((s) => !existingSet.has(String((s as { id: string }).id)))
-    .map((s) => {
-      const st = s as { id: string; monthly_fee: number | null; discount: number | null };
-      return {
-        student_id: st.id,
-        period_month: periodMonth,
-        amount_due: Number(st.monthly_fee ?? 0),
-        discount: Number(st.discount ?? 0),
-        amount_paid: 0,
-        due_date: dueDate,
-        status: "pending" as const,
-      };
-    });
-
-  if (rows.length > 0) {
-    const { error } = await supabase.from("fee_records").insert(rows);
-    if (error) return { ok: false, error: error.message };
-  }
-
-  revalidatePath("/admin/fees");
-  return { ok: true, data: { created: rows.length, skipped: (students ?? []).length - rows.length }, message: `Generated ${rows.length} fee records.` };
 }
 
 export async function collectPaymentAction(raw: CollectPaymentInput): Promise<ActionResult<{ receiptNo: string; paymentId: string }>> {
