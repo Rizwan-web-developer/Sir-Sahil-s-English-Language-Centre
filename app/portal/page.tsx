@@ -76,43 +76,51 @@ export default async function PortalHomePage() {
   const feeLabel = feeStatus ? t.feeStatus[feeStatus] : t.dashboard.noInvoice;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:grid lg:grid-cols-3 lg:gap-6 lg:space-y-0">
       {/* Greeting */}
-      <section className="relative overflow-hidden rounded-2xl bg-[#0d2544] p-5 text-white shadow-sm">
+      <section className="relative overflow-hidden rounded-2xl bg-[#0d2544] p-5 text-white shadow-sm lg:col-span-3">
         <div
           aria-hidden
           className="absolute inset-0 bg-[radial-gradient(circle_at_15%_15%,rgba(201,162,39,0.2),transparent_45%),radial-gradient(circle_at_90%_85%,rgba(255,255,255,0.06),transparent_50%)]"
         />
-        <div className="relative space-y-3">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">
-            {greetingForNow()}
-          </p>
-          <div>
-            <h1 className="font-heading text-2xl font-semibold leading-tight">
-              {student.full_name}
-            </h1>
-            <p className="mt-1 text-xs text-white/60">{t.dashboard.portalSubtitle}</p>
+        <div className="relative space-y-3 lg:flex lg:items-end lg:justify-between lg:gap-6 lg:space-y-0">
+          <div className="space-y-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-gold">
+              {greetingForNow()}
+            </p>
+            <div>
+              <h1 className="font-heading text-2xl font-semibold leading-tight lg:text-3xl">
+                {student.full_name}
+              </h1>
+              <p className="mt-1 text-xs text-white/60">{t.dashboard.portalSubtitle}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="rounded-full bg-white/10 px-2.5 py-1 font-mono tracking-wide ring-1 ring-white/10">
+                {student.student_code}
+              </span>
+              {batch && (
+                <span className="rounded-full bg-white/10 px-2.5 py-1 ring-1 ring-white/10">
+                  {batch.name} · {t.classType[batch.class_type]}
+                </span>
+              )}
+              {student.status !== "active" && (
+                <span className="rounded-full bg-gold/20 px-2.5 py-1 font-medium text-gold">
+                  {t.studentStatus[student.status]}
+                </span>
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="rounded-full bg-white/10 px-2.5 py-1 font-mono tracking-wide ring-1 ring-white/10">
-              {student.student_code}
-            </span>
-            {batch && (
-              <span className="rounded-full bg-white/10 px-2.5 py-1 ring-1 ring-white/10">
-                {batch.name} · {t.classType[batch.class_type]}
-              </span>
-            )}
-            {student.status !== "active" && (
-              <span className="rounded-full bg-gold/20 px-2.5 py-1 font-medium text-gold">
-                {t.studentStatus[student.status]}
-              </span>
-            )}
+          <div className="hidden rounded-xl bg-white/5 px-4 py-3 ring-1 ring-white/10 lg:block">
+            <p className="text-[10px] uppercase tracking-[0.18em] text-white/50">Today</p>
+            <p className="mt-1 text-sm font-medium text-white">
+              {formatDate(overview.today, { weekday: "long", day: "numeric", month: "long" })}
+            </p>
           </div>
         </div>
       </section>
 
       {/* Today's classes */}
-      <Card>
+      <Card className="lg:col-span-2 lg:row-start-2">
         <CardHeader className="border-b">
           <CardTitle className="flex items-center gap-2 text-sm">
             <CalendarDaysIcon className="size-4 text-muted-foreground" />
@@ -163,7 +171,7 @@ export default async function PortalHomePage() {
       </Card>
 
       {/* Attendance + fee */}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 lg:col-start-3 lg:row-span-2 lg:row-start-2 lg:grid-cols-1">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
@@ -251,7 +259,7 @@ export default async function PortalHomePage() {
       </div>
 
       {/* Assignments */}
-      <Card>
+      <Card className="lg:col-span-2 lg:row-start-3">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm">
             <ClipboardCheckIcon className="size-4 text-muted-foreground" />
@@ -299,7 +307,7 @@ export default async function PortalHomePage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="lg:col-span-2 lg:row-start-4">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm">
             <MegaphoneIcon className="size-4 text-muted-foreground" />
@@ -324,7 +332,7 @@ export default async function PortalHomePage() {
       </Card>
 
       {/* Quick links */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:col-start-3 lg:row-start-4 lg:grid-cols-1">
         <Link
           href="/portal/id-card"
           className="flex items-center gap-2 rounded-xl border bg-card p-3 text-xs font-medium transition-colors hover:border-primary/30"

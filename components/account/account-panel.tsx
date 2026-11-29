@@ -33,9 +33,10 @@ type AccountPanelProps = {
   email: string;
   role: UserRole;
   avatarUrl?: string | null;
+  identifierLabel?: string;
 };
 
-export function AccountPanel({ name, email, role, avatarUrl }: AccountPanelProps) {
+export function AccountPanel({ name, email, role, avatarUrl, identifierLabel }: AccountPanelProps) {
   const [isPending, startTransition] = useTransition();
   const [isUploading, startUpload] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -136,7 +137,7 @@ export function AccountPanel({ name, email, role, avatarUrl }: AccountPanelProps
           </div>
           <div className="rounded-lg border bg-muted/30 p-3">
             <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-              {t.account.email}
+              {identifierLabel ?? t.account.email}
             </p>
             <p className="break-all font-medium">{email || "—"}</p>
           </div>
