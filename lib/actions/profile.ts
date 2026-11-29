@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { requireSession, requireStaff } from "@/lib/auth/session";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 type Result<T = undefined> = { ok: true; data: T; message?: string } | { ok: false; error: string };
@@ -37,7 +38,9 @@ export async function uploadProfileAvatarAction(formData: FormData): Promise<Res
   if (error) return { ok: false, error: error.message };
 
   // Keep student records/cards in sync with the profile photo.
-  await supabase.from("students").update({ photo_url: url }).eq("profile_id", session.profile.id);
+  // Students cannot update the students table under RLS, so use admin client.
+  const admin = createAdminClient();
+  await admin.from("students").update({ photo_url: url }).eq("profile_id", session.profile.id);
 
   revalidatePath("/admin", "layout");
   revalidatePath("/owner", "layout");
