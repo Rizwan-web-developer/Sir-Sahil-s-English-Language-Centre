@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { requireStudent } from "@/lib/auth/session";
 import { getOwnStudent } from "@/lib/data/dashboard";
-import { isR2Configured, createPresignedUploadUrl } from "@/lib/storage/r2";
+import { isR2Configured, createPresignedDownloadUrl, createPresignedUploadUrl } from "@/lib/storage/r2";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -52,6 +52,16 @@ const submitSchema = z.object({
   video_key: z.string().min(1),
   text_answer: z.string().max(5000).optional().nullable(),
 });
+
+export async function getMySubmissionFileUrlAction(key: string): Promise<Result<{ url: string }>> {
+  const session = await requireStudent();
+  const student = await getOwnStudent(session.profile.id);
+  if (!student) return { ok: false, error: "Student record not found." };
+  if (!key.startsWith(`submissions/${student.id}/`)) return { ok: false, error: "Not allowed." };
+  if (!isR2Configured()) return { ok: false, error: "File storage (R2) is not configured yet. Contact the institute." };
+  const url = await createPresignedDownloadUrl(key, 300);
+  return { ok: true, data: { url } };
+}
 
 export async function submitAssignmentAction(input: unknown): Promise<Result> {
   const session = await requireStudent();

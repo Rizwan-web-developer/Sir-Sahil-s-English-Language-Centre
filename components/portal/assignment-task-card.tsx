@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { ClapperboardIcon, Loader2Icon, UploadIcon } from "lucide-react";
+import { ClapperboardIcon, ExternalLinkIcon, Loader2Icon, UploadIcon } from "lucide-react";
 
-import { createAssignmentUploadUrlAction, submitAssignmentAction } from "@/lib/actions/portal-submissions";
+import { createAssignmentUploadUrlAction, getMySubmissionFileUrlAction, submitAssignmentAction } from "@/lib/actions/portal-submissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,12 +49,23 @@ export function AssignmentTaskCard({ task }: { task: Task }) {
   const [note, setNote] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [filePending, startFileTransition] = useTransition();
 
   const [now] = useState(() => Date.now());
   const status = task.submission?.status;
   const dueAt = task.submission?.due_at ? new Date(task.submission.due_at) : null;
   const overdue = Boolean(dueAt && dueAt.getTime() < now && (!status || status === "pending" || status === "late"));
   const canUpload = status !== "reviewed" && status !== "failed" && !overdue;
+
+  function openFile() {
+    const key = task.submission?.video_key;
+    if (!key) return;
+    startFileTransition(async () => {
+      const res = await getMySubmissionFileUrlAction(key);
+      if (!res.ok) { toast.error(res.error); return; }
+      window.open(res.data.url, "_blank", "noopener,noreferrer");
+    });
+  }
 
   function upload() {
     if (!file) return toast.error("Choose a video or photo file first.");
@@ -117,6 +128,11 @@ export function AssignmentTaskCard({ task }: { task: Task }) {
         )}
         {task.submission?.feedback && (
           <div className="rounded-lg border border-gold/25 bg-gold/5 p-3 text-xs"><p className="font-medium mb-1">Feedback</p>{task.submission.feedback}</div>
+        )}
+        {task.submission?.video_key && (
+          <Button type="button" variant="outline" size="sm" onClick={openFile} disabled={filePending}>
+            <ExternalLinkIcon className="size-4" /> {filePending ? "Opening..." : "View submitted file"}
+          </Button>
         )}
         {dueAt && (
           <p className={`text-[11px] ${overdue || status === "failed" ? "text-destructive" : "text-muted-foreground"}`}>

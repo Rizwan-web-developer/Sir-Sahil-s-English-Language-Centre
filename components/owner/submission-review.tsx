@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ExternalLinkIcon, SearchIcon } from "lucide-react";
 
@@ -37,6 +37,7 @@ export function SubmissionReview({
   const [marks, setMarks] = useState<string>(String(first?.marks ?? ""));
   const [feedback, setFeedback] = useState(String(first?.feedback ?? ""));
   const [search, setSearch] = useState(currentQuery);
+  const [filePreview, setFilePreview] = useState<{ key: string; url?: string; error?: string } | null>(null);
   const [isPending, startTransition] = useTransition();
   const [filePending, startFileTransition] = useTransition();
 
@@ -45,6 +46,18 @@ export function SubmissionReview({
   const assignment = selected?.assignment as Row | null;
   const level = selected?.level as Row | null;
   const studentBatches = (selected?.studentBatches as Batch[] | undefined) ?? [];
+  const selectedKey = selected?.video_key ? String(selected.video_key) : "";
+
+  useEffect(() => {
+    if (!selectedKey) return;
+    let cancelled = false;
+    getSubmissionFileUrlAction(selectedKey).then((res) => {
+      if (cancelled) return;
+      if (res.ok) setFilePreview({ key: selectedKey, url: res.data.url });
+      else setFilePreview({ key: selectedKey, error: res.error });
+    });
+    return () => { cancelled = true; };
+  }, [selectedKey]);
 
   function pushFilters(next: { status?: string; batch?: string; q?: string }) {
     const params = new URLSearchParams();
@@ -177,9 +190,28 @@ export function SubmissionReview({
                 </div>
 
                 {selected.video_key ? (
-                  <Button type="button" variant="outline" onClick={() => openFile(String(selected.video_key))} disabled={filePending}>
-                    <ExternalLinkIcon className="size-4" /> {filePending ? "Opening..." : "View submission file"}
-                  </Button>
+                  <div className="space-y-2">
+                    {filePreview?.key === selectedKey && filePreview.url ? (
+                      /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(selectedKey) ? (
+                        <img src={filePreview.url} alt="Submission" className="max-h-80 w-full rounded-lg border object-contain bg-muted/20" />
+                      ) : (
+                        <video src={filePreview.url} controls playsInline className="max-h-80 w-full rounded-lg border bg-black" />
+                      )
+                    ) : filePreview?.key === selectedKey && filePreview.error ? (
+                      <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                        {filePreview.error}
+                      </div>
+                    ) : (
+                      <div className="flex h-40 items-center justify-center rounded-lg border bg-muted/20 text-sm text-muted-foreground">
+                        Loading preview...
+                      </div>
+                    )}
+                    {filePreview?.key === selectedKey && filePreview.url && (
+                      <Button type="button" variant="outline" size="sm" onClick={() => openFile(String(selected.video_key))} disabled={filePending}>
+                        <ExternalLinkIcon className="size-4" /> {filePending ? "Opening..." : "Open in new tab"}
+                      </Button>
+                    )}
+                  </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">No file uploaded yet.</p>
                 )}
