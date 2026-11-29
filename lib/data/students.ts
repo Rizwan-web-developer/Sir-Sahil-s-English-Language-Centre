@@ -30,6 +30,54 @@ function first<T>(value: T | T[] | null | undefined): T | null {
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
+/**
+ * Strip characters that break PostgREST's `or()` logic tree (commas,
+ * parentheses, quotes) plus LIKE wildcards we add ourselves.
+ */
+function sanitizeSearchTerm(value: string) {
+  return value
+    .replace(/[,()"\\*%_]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Ways the same Pakistani number can be typed or stored:
+ * +923492354826, 923492354826, 03492354826, 3492354826.
+ * Four digits are enough for a partial number search.
+ */
+function phoneVariants(value: string) {
+  const digits = value.replace(/\D/g, "");
+  if (digits.length < 4) return [];
+  const variants = new Set<string>([digits]);
+  if (digits.startsWith("92")) variants.add(digits.slice(2));
+  if (digits.startsWith("0")) variants.add(digits.slice(1));
+  if (digits.length > 10) variants.add(digits.slice(-10));
+  return [...variants].filter((v) => v.length >= 4);
+}
+
+/**
+ * Exact identity lookup for "Student ID" style searches: `4` or `SELC-0004`.
+ * Returns the student id when the query is an exact ID, otherwise null so the
+ * caller can fall back to a fuzzy name search.
+ */
+async function findStudentByExactId(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  q: string,
+): Promise<string | null> {
+  const numericId = /^\d{1,6}$/.test(q) ? Number(q) : null;
+  const code = /^selc-\d+$/i.test(q) ? q : null;
+  if (numericId === null && !code) return null;
+
+  let lookup = supabase.from("students").select("id").eq("is_archived", false);
+  lookup = numericId !== null
+    ? lookup.eq("student_number", numericId)
+    : lookup.ilike("student_code", code as string);
+
+  const { data } = await lookup.limit(1).maybeSingle();
+  return data?.id ? String(data.id) : null;
+}
+
 export async function getStudentsList(
   filters: StudentListFilters,
 ): Promise<StudentListResult> {
@@ -49,18 +97,34 @@ export async function getStudentsList(
     .order("created_at", { ascending: false })
     .range(from, to);
 
+  let exactId: string | null = null;
   if (q) {
-    const like = `%${q}%`;
-    const filters = [
-      `full_name.ilike.${like}`,
-      `phone.ilike.${like}`,
-      `student_code.ilike.${like}`,
-      `father_name.ilike.${like}`,
-    ];
-    if (/^\d+$/.test(q)) filters.push(`student_number.eq.${q}`);
-    query = query.or(filters.join(","));
+    exactId = await findStudentByExactId(supabase, q);
+    if (exactId) {
+      // Typing a Student ID returns exactly that student — not every record
+      // whose phone number happens to contain the same digits.
+      query = query.eq("id", exactId);
+    } else {
+      // Fuzzy search: every word must match at least one field, so
+      // "abdul latif" matches the guardian name and "rizwan 3492" the phone.
+      const terms = q.split(" ").map(sanitizeSearchTerm).filter(Boolean).slice(0, 4);
+      for (const term of terms) {
+        const parts = [
+          `full_name.ilike."%${term}%"`,
+          `father_name.ilike."%${term}%"`,
+          `student_code.ilike."%${term}%"`,
+          `cnic_or_bform.ilike."%${term}%"`,
+        ];
+        for (const variant of phoneVariants(term)) {
+          parts.push(`phone.ilike."%${variant}%"`, `whatsapp.ilike."%${variant}%"`);
+        }
+        query = query.or(parts.join(","));
+      }
+    }
   }
-  if (filters.status && filters.status !== "all") {
+  // An exact ID/code hit ignores status and batch filters so a leftover filter
+  // can never hide the student reception just typed in.
+  if (!exactId && filters.status && filters.status !== "all") {
     query = query.eq("status", filters.status);
   }
 
@@ -128,7 +192,7 @@ export async function getStudentsList(
     };
   });
 
-  if (filters.batch && filters.batch !== "all") {
+  if (!exactId && filters.batch && filters.batch !== "all") {
     rows = rows.filter((r) => r.batches.some((b) => b.id === filters.batch));
   }
 
