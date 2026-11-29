@@ -22,12 +22,15 @@ type Task = {
   session_type: SessionType;
   topic_name: string | null;
   level_name: string | null;
+  duration_days: number | null;
   submission: {
     id: string;
     status: SubmissionStatus;
     marks: number | null;
     feedback: string | null;
     video_key: string | null;
+    submitted_at?: string;
+    due_at?: string | null;
   } | null;
 };
 
@@ -38,6 +41,7 @@ const BADGES: Record<SubmissionStatus, string> = {
   needs_rework: "border-destructive/30 bg-destructive/10 text-destructive",
   late: "border-gold/40 bg-gold/10 text-gold-foreground dark:text-gold",
   resubmit_requested: "border-destructive/30 bg-destructive/10 text-destructive",
+  failed: "border-destructive/30 bg-destructive/10 text-destructive",
 };
 
 export function AssignmentTaskCard({ task }: { task: Task }) {
@@ -46,7 +50,11 @@ export function AssignmentTaskCard({ task }: { task: Task }) {
   const [progress, setProgress] = useState<number | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const canUpload = !task.submission || !["reviewed"].includes(task.submission.status);
+  const [now] = useState(() => Date.now());
+  const status = task.submission?.status;
+  const dueAt = task.submission?.due_at ? new Date(task.submission.due_at) : null;
+  const overdue = Boolean(dueAt && dueAt.getTime() < now && (!status || status === "pending" || status === "late"));
+  const canUpload = status !== "reviewed" && status !== "failed" && !overdue;
 
   function upload() {
     if (!file) return toast.error("Choose a video or photo file first.");
@@ -110,10 +118,15 @@ export function AssignmentTaskCard({ task }: { task: Task }) {
         {task.submission?.feedback && (
           <div className="rounded-lg border border-gold/25 bg-gold/5 p-3 text-xs"><p className="font-medium mb-1">Feedback</p>{task.submission.feedback}</div>
         )}
+        {dueAt && (
+          <p className={`text-[11px] ${overdue || status === "failed" ? "text-destructive" : "text-muted-foreground"}`}>
+            Due: {dueAt.toLocaleString()} {task.duration_days ? `(${task.duration_days} day${task.duration_days === 1 ? "" : "s"})` : ""}
+          </p>
+        )}
 
         {canUpload ? (
           <div className="space-y-2 rounded-lg border p-3">
-            <p className="text-xs font-medium flex items-center gap-2"><ClapperboardIcon className="size-3.5" />{task.submission ? "Replace submission" : "Submit assignment"}</p>
+            <p className="text-xs font-medium flex items-center gap-2"><ClapperboardIcon className="size-3.5" />{task.submission && status !== "pending" ? "Replace submission" : "Submit assignment"}</p>
             <Input type="file" accept="video/mp4,video/quicktime,video/webm,video/*,image/jpeg,image/png,image/webp,image/heic" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional text answer / notes" />
             {progress !== null && <div className="h-2 rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} /></div>}
@@ -121,8 +134,10 @@ export function AssignmentTaskCard({ task }: { task: Task }) {
               {isPending ? <Loader2Icon className="size-4 animate-spin" /> : <UploadIcon className="size-4" />}
               {isPending ? "Uploading..." : "Upload & submit"}
             </Button>
-            <p className="text-[11px] text-muted-foreground">Video (MP4/MOV/WEBM, max 200MB) or photo (JPG/PNG/WEBP, max 10MB). You can replace until reviewed.</p>
+            <p className="text-[11px] text-muted-foreground">Video (MP4/MOV/WEBM, max 200MB) or photo (JPG/PNG/WEBP, max 10MB). Submit before the deadline.</p>
           </div>
+        ) : status === "failed" || overdue ? (
+          <p className="text-xs text-destructive">Deadline passed. This assignment is marked Failed.</p>
         ) : (
           <p className="text-xs text-muted-foreground">Reviewed submissions cannot be replaced.</p>
         )}

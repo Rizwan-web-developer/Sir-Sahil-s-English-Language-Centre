@@ -6,7 +6,7 @@ export async function getCurriculumTree(sessionType?: "grammar") {
   const supabase = await createClient();
   let q = supabase
     .from("levels")
-    .select("id, name, session_type, sort_order, description, modules(id, name, sort_order, description, estimated_classes, topics(id, name, sort_order, description, estimated_classes, topic_assignments(id, title, instructions, sort_order, due_offset_days, submission_type, max_marks)))")
+    .select("id, name, session_type, sort_order, description, modules(id, name, sort_order, description, estimated_classes, topics(id, name, sort_order, description, estimated_classes, topic_assignments(id, title, instructions, sort_order, due_offset_days, duration_days, submission_type, max_marks)))")
     .order("sort_order");
   if (sessionType) q = q.eq("session_type", sessionType);
   const { data, error } = await q;
@@ -29,10 +29,10 @@ export async function getTeachingData(batchId: string, sessionType: "grammar") {
   const supabase = await createClient();
   const [batchRes, levelsRes, progressRes, studentsRes, assignmentRes] = await Promise.all([
     supabase.from("batches").select("id, name, class_type, start_time, current_grammar_level_id").eq("id", batchId).maybeSingle(),
-    supabase.from("levels").select("id, name, sort_order, modules(id, name, sort_order, topics(id, name, sort_order, topic_assignments(id, title, max_marks)))").eq("session_type", sessionType).order("sort_order"),
+    supabase.from("levels").select("id, name, sort_order, modules(id, name, sort_order, topics(id, name, sort_order, topic_assignments(id, title, max_marks, duration_days)))").eq("session_type", sessionType).order("sort_order"),
     supabase.from("batch_progress").select("id, topic_id, completed_on, note, skipped, skip_reason").eq("batch_id", batchId).eq("session_type", sessionType),
     supabase.from("batch_students").select("student:students(id, full_name, student_code, status)").eq("batch_id", batchId).eq("active", true),
-    supabase.from("topic_assignments").select("id, title, topic_id, max_marks, topics(name)").eq("session_type", sessionType).order("sort_order"),
+    supabase.from("topic_assignments").select("id, title, topic_id, max_marks, duration_days, topics(name)").eq("session_type", sessionType).order("sort_order"),
   ]);
 
   const batch = batchRes.data as Record<string, unknown> | null;

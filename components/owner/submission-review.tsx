@@ -79,7 +79,7 @@ export function SubmissionReview({
     });
   }
 
-  const statuses = ["submitted", "reviewed", "resubmit_requested", "pending", "all"];
+  const statuses = ["submitted", "reviewed", "resubmit_requested", "pending", "failed", "all"];
 
   return (
     <div className="space-y-4">

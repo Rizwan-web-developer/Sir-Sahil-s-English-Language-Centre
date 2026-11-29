@@ -32,7 +32,8 @@ export type SubmissionStatus =
   | "reviewed"
   | "needs_rework"
   | "late"
-  | "resubmit_requested";
+  | "resubmit_requested"
+  | "failed";
 export type CertificateStatus = "pending" | "approved" | "issued" | "rejected" | "revoked";
 
 export type StaffPanel = "teacher" | "management";

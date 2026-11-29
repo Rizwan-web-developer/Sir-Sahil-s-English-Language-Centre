@@ -200,6 +200,7 @@ const en = {
     needs_rework: "Needs rework",
     late: "Late",
     resubmit_requested: "Resubmit requested",
+    failed: "Failed",
   },
   days: {
     full: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],

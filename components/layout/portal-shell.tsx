@@ -7,6 +7,7 @@ import type { Profile } from "@/types/domain";
 
 import { PortalBottomNav } from "./portal-bottom-nav";
 import { PortalDesktopNav } from "./portal-desktop-nav";
+import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
 
@@ -85,6 +86,7 @@ export async function PortalShell({
       <div className="lg:hidden print:hidden">
         <PortalBottomNav />
       </div>
+      <AutoRefresh />
 
       <p className="sr-only">{t.areas.portal}</p>
     </div>

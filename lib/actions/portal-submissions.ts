@@ -63,13 +63,21 @@ export async function submitAssignmentAction(input: unknown): Promise<Result> {
   const supabase = await createClient();
   const { data: existing } = await supabase
     .from("submissions")
-    .select("id, status")
+    .select("id, status, due_at")
     .eq("student_id", student.id)
     .eq("assignment_id", parsed.data.assignment_id)
     .maybeSingle();
 
   if (existing && String((existing as Record<string, unknown>).status) === "reviewed") {
     return { ok: false, error: "This submission has already been reviewed." };
+  }
+  if (existing && String((existing as Record<string, unknown>).status) === "failed") {
+    return { ok: false, error: "Deadline passed. This assignment is marked failed." };
+  }
+  const dueAt = (existing as Record<string, unknown> | null)?.due_at;
+  if (dueAt && new Date(String(dueAt)).getTime() < Date.now()) {
+    await supabase.from("submissions").update({ status: "failed" }).eq("id", String((existing as Record<string, unknown>)?.id));
+    return { ok: false, error: "Deadline passed. This assignment is marked failed." };
   }
 
   const payload = {

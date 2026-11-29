@@ -465,7 +465,7 @@ export type PortalAssignmentTask = {
   session_type: SessionType;
   topic_name: string | null;
   level_name: string | null;
-  due_days: number | null;
+  duration_days: number | null;
   submission: {
     id: string;
     status: SubmissionStatus;
@@ -473,6 +473,7 @@ export type PortalAssignmentTask = {
     feedback: string | null;
     video_key: string | null;
     submitted_at: string;
+    due_at: string | null;
   } | null;
 };
 
@@ -493,14 +494,28 @@ export async function getPortalAssignmentTasks(profileId: string): Promise<Porta
   const [{ data: assignments }, { data: subs }] = await Promise.all([
     supabase
       .from("topic_assignments")
-      .select("id, title, instructions, session_type, topic_id, topic:topics(name, module:modules(name, level:levels(name)))")
+      .select("id, title, instructions, session_type, topic_id, duration_days, due_offset_days, topic:topics(name, module:modules(name, level:levels(name)))")
       .in("topic_id", topicIds)
       .order("created_at", { ascending: false }),
     supabase
       .from("submissions")
-      .select("id, assignment_id, status, marks, feedback, video_key, submitted_at")
+      .select("id, assignment_id, status, marks, feedback, video_key, submitted_at, due_at")
       .eq("student_id", student.id),
   ]);
+
+  const now = Date.now();
+  const overdueIds: string[] = [];
+  for (const s of (subs ?? []) as Array<Record<string, unknown>>) {
+    const status = String(s.status);
+    const dueAt = s.due_at ? new Date(String(s.due_at)).getTime() : NaN;
+    if ((status === "pending" || status === "late") && Number.isFinite(dueAt) && dueAt < now) {
+      overdueIds.push(String(s.id));
+      s.status = "failed";
+    }
+  }
+  if (overdueIds.length > 0) {
+    await supabase.from("submissions").update({ status: "failed" }).in("id", overdueIds);
+  }
 
   const subByAssignment = new Map<string, Record<string, unknown>>();
   for (const s of (subs ?? []) as Array<Record<string, unknown>>) subByAssignment.set(String(s.assignment_id), s);
@@ -518,7 +533,7 @@ export async function getPortalAssignmentTasks(profileId: string): Promise<Porta
       session_type: r.session_type as SessionType,
       topic_name: (topic?.name as string | undefined) ?? null,
       level_name: (level?.name as string | undefined) ?? null,
-      due_days: null,
+      duration_days: r.duration_days == null ? (r.due_offset_days == null ? null : Number(r.due_offset_days)) : Number(r.duration_days),
       submission: sub ? {
         id: String(sub.id),
         status: sub.status as SubmissionStatus,
@@ -526,6 +541,7 @@ export async function getPortalAssignmentTasks(profileId: string): Promise<Porta
         feedback: (sub.feedback as string | null) ?? null,
         video_key: (sub.video_key as string | null) ?? null,
         submitted_at: String(sub.submitted_at),
+        due_at: (sub.due_at as string | null) ?? null,
       } : null,
     } satisfies PortalAssignmentTask;
   });

@@ -137,18 +137,27 @@ export async function assignAssignmentToBatchAction(args: {
 }): Promise<Result> {
   await requireOwner();
   const supabase = await createClient();
-  const { data: enrollments } = await supabase.from("batch_students").select("student_id").eq("batch_id", args.batch_id).eq("active", true);
+  const [{ data: enrollments }, { data: assignment }] = await Promise.all([
+    supabase.from("batch_students").select("student_id").eq("batch_id", args.batch_id).eq("active", true),
+    supabase.from("topic_assignments").select("id, duration_days").eq("id", args.assignment_id).maybeSingle(),
+  ]);
   const studentIds = (enrollments ?? []).map((e) => String((e as Record<string, unknown>).student_id));
   if (!studentIds.length) return { ok: false, error: "No active students in this batch." };
+  const durationDays = Math.max(1, Number((assignment as Record<string, unknown> | null)?.duration_days ?? 2));
+  const dueAt = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
   const rows = studentIds.map((sid) => ({
     student_id: sid,
     assignment_id: args.assignment_id,
     status: "pending",
     submitted_at: new Date().toISOString(),
+    assigned_at: new Date().toISOString(),
+    due_at: dueAt,
   }));
   const { error } = await supabase.from("submissions").upsert(rows, { onConflict: "student_id,assignment_id", ignoreDuplicates: true });
   if (error) return { ok: false, error: error.message };
   revalidatePath("/owner/teaching");
+  revalidatePath("/owner/assignments");
+  revalidatePath("/owner/assignments/manage");
   revalidatePath("/portal/assignments");
   return { ok: true, data: undefined, message: "Assignment assigned to batch students." };
 }
@@ -164,6 +173,7 @@ export async function createCurriculumItemAction(args: {
   name: string;
   description?: string;
   sort_order?: number;
+  duration_days?: number;
 }): Promise<Result<{ id: string }>> {
   await requireCurriculumManager();
   const supabase = await createClient();
@@ -193,7 +203,8 @@ export async function createCurriculumItemAction(args: {
   }
 
   if (args.kind === "assignment") {
-    payload.due_offset_days = 2;
+    payload.due_offset_days = Math.max(1, Number(args.duration_days ?? 2));
+    payload.duration_days = Math.max(1, Number(args.duration_days ?? 2));
     payload.submission_type = "video";
     payload.max_marks = 10;
   }
@@ -210,11 +221,17 @@ export async function updateCurriculumItemAction(args: {
   id: string;
   name: string;
   description?: string;
+  duration_days?: number;
 }): Promise<Result> {
   await requireCurriculumManager();
   const supabase = await createClient();
   const payload: Record<string, unknown> = { [NAME_COLUMN[args.kind]]: args.name };
   if (args.description !== undefined) payload[DESCRIPTION_COLUMN[args.kind]] = args.description;
+  if (args.kind === "assignment" && args.duration_days !== undefined) {
+    const days = Math.max(1, Number(args.duration_days));
+    payload.duration_days = days;
+    payload.due_offset_days = days;
+  }
   const { error } = await supabase.from(TABLE[args.kind]).update(payload).eq("id", args.id);
   if (error) return { ok: false, error: error.message };
   revalidateCurriculum();
