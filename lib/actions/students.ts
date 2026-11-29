@@ -150,6 +150,10 @@ export async function createStudentAction(
   const finalEmail = `${String(student.student_code).toLowerCase()}@selc.local`;
   await admin.auth.admin.updateUserById(authData.user.id, { email: finalEmail, email_confirm: true });
   await admin.from("profiles").update({ must_change_password: false }).eq("id", authData.user.id);
+  await supabase.from("student_credentials").upsert(
+    { student_id: student.id, login_password: password, updated_by: (await supabase.auth.getUser()).data.user?.id ?? null },
+    { onConflict: "student_id" },
+  );
 
   if (values.batch_ids?.length) {
     const rows = values.batch_ids.map((batchId) => ({
@@ -289,6 +293,43 @@ export async function setStudentStatusAction(input: {
   revalidatePath("/admin/students");
   revalidatePath(`/admin/students/${parsed.data.id}`);
   return { ok: true, data: undefined, message: "Student status updated." };
+}
+
+export async function resetStudentPasswordAction(input: {
+  id: string;
+  password?: string;
+}): Promise<ActionResult<{ password: string }>> {
+  await requireStaff();
+  const supabase = await createClient();
+  const { data: student, error: studentError } = await supabase
+    .from("students")
+    .select("id, profile_id, full_name")
+    .eq("id", input.id)
+    .maybeSingle();
+  if (studentError || !student) return { ok: false, error: "Student not found." };
+  if (!student.profile_id) return { ok: false, error: "This student has no login account yet." };
+
+  const password = (input.password ?? "").trim() || makeTempPassword();
+  if (password.length < 6) {
+    return { ok: false, error: "Password must be at least 6 characters." };
+  }
+
+  const admin = createAdminClient();
+  const { error: authError } = await admin.auth.admin.updateUserById(String(student.profile_id), {
+    password,
+  });
+  if (authError) return { ok: false, error: authError.message };
+
+  const actorId = (await supabase.auth.getUser()).data.user?.id ?? null;
+  const { error: credError } = await supabase.from("student_credentials").upsert(
+    { student_id: student.id, login_password: password, updated_by: actorId },
+    { onConflict: "student_id" },
+  );
+  if (credError) return { ok: false, error: credError.message };
+
+  revalidatePath(`/admin/students/${input.id}`);
+  revalidatePath("/admin/students");
+  return { ok: true, data: { password }, message: "Password reset." };
 }
 
 export async function archiveStudentAction(id: string): Promise<ActionResult> {

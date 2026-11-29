@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeftIcon, PencilIcon } from "lucide-react";
 
 import { PageHeader } from "@/components/shared/page-header";
+import { StudentCredentialsCard } from "@/components/students/student-credentials-card";
 import { StudentStatusActions } from "@/components/students/student-status-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
   const { id } = await params;
   const detail = await getStudentDetail(id);
   if (!detail) notFound();
-  const { student, batchEnrollments, attendance, feeRecords } = detail;
+  const { student, batchEnrollments, attendance, feeRecords, loginCredential } = detail;
   const b = batchEnrollments as AnyRow[];
   const attendanceRows = attendance as AnyRow[];
   const feeRows = feeRecords as AnyRow[];
@@ -85,22 +86,31 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
         </TabsList>
 
         <TabsContent value="overview">
-          <Card><CardContent className="grid gap-4 pt-6 sm:grid-cols-2 lg:grid-cols-3 text-sm">
-            <div><p className="text-muted-foreground text-xs">Student ID</p><p className="font-mono font-semibold">{student.student_number}</p></div>
-            <div><p className="text-muted-foreground text-xs">Course</p><p className="font-medium">{courseName || "—"}</p></div>
-            <div><p className="text-muted-foreground text-xs">Course start</p><p className="font-medium">{courseStart ? formatDate(courseStart) : "—"}</p></div>
-            <div><p className="text-muted-foreground text-xs">Presents</p><p className="font-medium">{attendancePercent === null ? "—" : `${presentSessions}/${attendanceRows.length} (${attendancePercent}%)`}</p></div>
-            <div><p className="text-muted-foreground text-xs">This month fee</p><p className="font-medium">{!currentFee ? "—" : currentFee.paid ? "Paid" : currentFee.isFuture ? "Upcoming" : "Unpaid"}</p></div>
-            <div><p className="text-muted-foreground text-xs">Father name</p><p className="font-medium">{student.father_name || "—"}</p></div>
-            <div><p className="text-muted-foreground text-xs">WhatsApp Number</p><p className="font-medium">{student.whatsapp || student.phone || "—"}</p></div>
-            <div><p className="text-muted-foreground text-xs">Guardian WhatsApp</p><p className="font-medium">{student.parent_phone || "—"}</p></div>
-            <div><p className="text-muted-foreground text-xs">CNIC/B-Form</p><p className="font-medium">{student.cnic_or_bform || "—"}</p></div>
-            <div><p className="text-muted-foreground text-xs">DOB</p><p className="font-medium">{student.date_of_birth ? formatDate(student.date_of_birth) : "—"}</p></div>
-            <div><p className="text-muted-foreground text-xs">Admission date</p><p className="font-medium">{formatDate(student.admission_date)}</p></div>
-            <div><p className="text-muted-foreground text-xs">Monthly fee</p><p className="font-medium">{formatPKR(student.monthly_fee)}</p></div>
-            <div><p className="text-muted-foreground text-xs">Discount</p><p className="font-medium">{formatPKR(student.discount)}</p></div>
-            <div className="sm:col-span-2 lg:col-span-3"><p className="text-muted-foreground text-xs">Address</p><p className="font-medium">{student.address || "—"}</p></div>
-          </CardContent></Card>
+          <div className="space-y-4">
+            <StudentCredentialsCard
+              studentId={student.id}
+              studentNumber={Number(student.student_number)}
+              cnic={student.cnic_or_bform}
+              whatsapp={student.whatsapp || student.phone}
+              password={loginCredential?.password ?? null}
+            />
+            <Card><CardContent className="grid gap-4 pt-6 sm:grid-cols-2 lg:grid-cols-3 text-sm">
+              <div><p className="text-muted-foreground text-xs">Student ID</p><p className="font-mono font-semibold">{student.student_number}</p></div>
+              <div><p className="text-muted-foreground text-xs">Course</p><p className="font-medium">{courseName || "—"}</p></div>
+              <div><p className="text-muted-foreground text-xs">Course start</p><p className="font-medium">{courseStart ? formatDate(courseStart) : "—"}</p></div>
+              <div><p className="text-muted-foreground text-xs">Presents</p><p className="font-medium">{attendancePercent === null ? "—" : `${presentSessions}/${attendanceRows.length} (${attendancePercent}%)`}</p></div>
+              <div><p className="text-muted-foreground text-xs">This month fee</p><p className="font-medium">{!currentFee ? "—" : currentFee.paid ? "Paid" : currentFee.isFuture ? "Upcoming" : "Unpaid"}</p></div>
+              <div><p className="text-muted-foreground text-xs">Father name</p><p className="font-medium">{student.father_name || "—"}</p></div>
+              <div><p className="text-muted-foreground text-xs">WhatsApp Number</p><p className="font-medium">{student.whatsapp || student.phone || "—"}</p></div>
+              <div><p className="text-muted-foreground text-xs">Guardian WhatsApp</p><p className="font-medium">{student.parent_phone || "—"}</p></div>
+              <div><p className="text-muted-foreground text-xs">CNIC/B-Form</p><p className="font-medium">{student.cnic_or_bform || "—"}</p></div>
+              <div><p className="text-muted-foreground text-xs">DOB</p><p className="font-medium">{student.date_of_birth ? formatDate(student.date_of_birth) : "—"}</p></div>
+              <div><p className="text-muted-foreground text-xs">Admission date</p><p className="font-medium">{formatDate(student.admission_date)}</p></div>
+              <div><p className="text-muted-foreground text-xs">Monthly fee</p><p className="font-medium">{formatPKR(student.monthly_fee)}</p></div>
+              <div><p className="text-muted-foreground text-xs">Discount</p><p className="font-medium">{formatPKR(student.discount)}</p></div>
+              <div className="sm:col-span-2 lg:col-span-3"><p className="text-muted-foreground text-xs">Address</p><p className="font-medium">{student.address || "—"}</p></div>
+            </CardContent></Card>
+          </div>
         </TabsContent>
 
         <TabsContent value="batches">

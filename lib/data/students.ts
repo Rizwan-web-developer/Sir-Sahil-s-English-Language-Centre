@@ -213,13 +213,14 @@ export async function getStudentById(id: string) {
 export async function getStudentDetail(id: string) {
   await ensureMonthlyDues({ studentId: id });
   const supabase = await createClient();
-  const [studentRes, batchesRes, attendanceRes, feesRes, paymentsRes, levelsRes] = await Promise.all([
+  const [studentRes, batchesRes, attendanceRes, feesRes, paymentsRes, levelsRes, credRes] = await Promise.all([
     supabase.from("students").select("*").eq("id", id).maybeSingle(),
     supabase.from("batch_students").select("id, batch_id, joined_on, left_on, active, batch:batches(id, name, class_type, start_time, status, course_level_id)").eq("student_id", id).order("joined_on", { ascending: false }),
     supabase.from("attendance").select("*").eq("student_id", id).order("date", { ascending: false }).limit(100),
     supabase.from("fee_records").select("*").eq("student_id", id).order("period_month", { ascending: false }),
     supabase.from("payments").select("*").eq("student_id", id).order("paid_on", { ascending: false }).limit(100),
     supabase.from("levels").select("id, name"),
+    supabase.from("student_credentials").select("login_password, updated_at").eq("student_id", id).maybeSingle(),
   ]);
 
   if (studentRes.error) throw studentRes.error;
@@ -247,6 +248,9 @@ export async function getStudentDetail(id: string) {
     attendance: attendanceRes.data ?? [],
     feeRecords: feesRes.data ?? [],
     payments: paymentsRes.data ?? [],
+    loginCredential: credRes.data
+      ? { password: String((credRes.data as { login_password: string }).login_password), updatedAt: String((credRes.data as { updated_at: string }).updated_at) }
+      : null,
   };
 }
 
