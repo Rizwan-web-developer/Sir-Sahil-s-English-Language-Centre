@@ -96,7 +96,11 @@ export function TeachingPanel({
         <div className="w-full md:w-72 space-y-2">
           <Label>Batch</Label>
           <Select value={selectedBatchId} onValueChange={(v) => go(v ?? "", selectedSession)}>
-            <SelectTrigger><SelectValue placeholder="Select batch" /></SelectTrigger>
+            <SelectTrigger>
+              <SelectValue placeholder="Select batch">
+                {(selectedBatchId && batches.find((b) => String(b.id) === selectedBatchId)?.name as string) || undefined}
+              </SelectValue>
+            </SelectTrigger>
             <SelectContent>{batches.map((b) => <SelectItem key={String(b.id)} value={String(b.id)}>{String(b.name)}</SelectItem>)}</SelectContent>
           </Select>
         </div>
@@ -143,7 +147,11 @@ export function TeachingPanel({
                 <div className="space-y-2">
                   <Label>Assignment</Label>
                   <Select value={assignId} onValueChange={(v) => setAssignId(v ?? "")}>
-                    <SelectTrigger><SelectValue placeholder="Select assignment" /></SelectTrigger>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select assignment">
+                        {(assignId && (() => { const a = assignments.find((x) => String(x.id) === assignId); return a ? `${String(a.title)}${a.topicName ? ` (${String(a.topicName)})` : ""}` : undefined; })()) || undefined}
+                      </SelectValue>
+                    </SelectTrigger>
                     <SelectContent>
                       {assignments.map((a) => (
                         <SelectItem key={String(a.id)} value={String(a.id)}>
