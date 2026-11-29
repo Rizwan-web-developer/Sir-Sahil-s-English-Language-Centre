@@ -75,7 +75,7 @@ export function AssignmentTaskCard({ task }: { task: Task }) {
 
   function upload() {
     if (!file) return toast.error("Choose a file first.");
-    if (file.size > 10 * 1024 * 1024) return toast.error("File must be 10 MB or smaller.");
+    if (file.size > 2 * 1024 * 1024) return toast.error("File must be 2 MB or smaller. Please compress the file and try again.");
 
     startTransition(async () => {
       try {
@@ -93,12 +93,17 @@ export function AssignmentTaskCard({ task }: { task: Task }) {
           };
           xhr.onload = () => {
             try {
-              resolve(JSON.parse(xhr.responseText) as { ok: boolean; error?: string; message?: string });
+              const parsed = JSON.parse(xhr.responseText) as { ok: boolean; error?: string; message?: string };
+              if (!xhr.status || xhr.status >= 400) {
+                resolve({ ok: false, error: parsed.error ?? `Upload failed (${xhr.status})` });
+                return;
+              }
+              resolve(parsed);
             } catch {
-              reject(new Error("Upload failed"));
+              resolve({ ok: false, error: xhr.status === 413 ? "File is too large for upload." : `Upload failed (${xhr.status || "network error"})` });
             }
           };
-          xhr.onerror = () => reject(new Error("Upload failed"));
+          xhr.onerror = () => resolve({ ok: false, error: "Upload failed. Check your connection and try again." });
           xhr.send(form);
         });
 
@@ -185,7 +190,7 @@ export function AssignmentTaskCard({ task }: { task: Task }) {
               {isPending ? <Loader2Icon className="size-4 animate-spin" /> : <UploadIcon className="size-4" />}
               {isPending ? "Uploading..." : "Upload & submit"}
             </Button>
-            <p className="text-[11px] text-muted-foreground">File is saved in the database. Max 10 MB. You can download it later.</p>
+            <p className="text-[11px] text-muted-foreground">File is saved in the database. Max 2 MB. You can download it later.</p>
           </div>
         ) : status === "failed" || overdue ? (
           <p className="text-xs text-destructive">Deadline passed. This assignment is marked Failed.</p>
