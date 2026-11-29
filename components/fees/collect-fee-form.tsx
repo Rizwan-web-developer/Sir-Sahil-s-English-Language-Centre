@@ -122,10 +122,9 @@ export function CollectFeeForm({ student, records }: Props) {
         {receipt && (
           <div className="rounded-lg border border-success/30 bg-success/5 p-4 text-sm space-y-2">
             <p className="font-medium text-success">Payment recorded. Receipt: {receipt}</p>
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => window.print()}>Print receipt</Button>
-              {waPhone && <Button nativeButton={false} variant="outline" size="sm" render={<a href={`https://wa.me/${waPhone}?text=${waText}`} target="_blank" rel="noreferrer" />}>Share on WhatsApp</Button>}
-            </div>
+            {waPhone && (
+              <Button nativeButton={false} variant="outline" size="sm" render={<a href={`https://wa.me/${waPhone}?text=${waText}`} target="_blank" rel="noreferrer" />}>Share on WhatsApp</Button>
+            )}
           </div>
         )}
       </CardContent>
