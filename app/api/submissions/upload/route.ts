@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
-const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const ALLOWED_MIME = new Set([
   "application/pdf",
   "image/jpeg",
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
     if (!(file instanceof File)) return NextResponse.json({ ok: false, error: "Choose a file to upload." }, { status: 400 });
     if (file.size <= 0) return NextResponse.json({ ok: false, error: "File is empty." }, { status: 400 });
     if (file.size > MAX_FILE_BYTES) {
-      return NextResponse.json({ ok: false, error: "File must be 2 MB or smaller. Please compress the file and try again." }, { status: 400 });
+      return NextResponse.json({ ok: false, error: "File must be 4 MB or smaller. Please compress the file and try again." }, { status: 400 });
     }
 
     const mime = file.type || "application/octet-stream";

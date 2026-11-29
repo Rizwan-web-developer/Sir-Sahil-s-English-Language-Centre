@@ -75,7 +75,7 @@ export function AssignmentTaskCard({ task }: { task: Task }) {
 
   function upload() {
     if (!file) return toast.error("Choose a file first.");
-    if (file.size > 2 * 1024 * 1024) return toast.error("File must be 2 MB or smaller. Please compress the file and try again.");
+    if (file.size > 4 * 1024 * 1024) return toast.error("File must be 4 MB or smaller. Please compress the file and try again.");
 
     startTransition(async () => {
       try {
@@ -190,7 +190,7 @@ export function AssignmentTaskCard({ task }: { task: Task }) {
               {isPending ? <Loader2Icon className="size-4 animate-spin" /> : <UploadIcon className="size-4" />}
               {isPending ? "Uploading..." : "Upload & submit"}
             </Button>
-            <p className="text-[11px] text-muted-foreground">File is saved in the database. Max 2 MB. You can download it later.</p>
+            <p className="text-[11px] text-muted-foreground">File is saved in the database. Max 4 MB. You can download it later.</p>
           </div>
         ) : status === "failed" || overdue ? (
           <p className="text-xs text-destructive">Deadline passed. This assignment is marked Failed.</p>
