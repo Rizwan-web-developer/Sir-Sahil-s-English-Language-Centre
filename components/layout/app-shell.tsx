@@ -27,6 +27,7 @@ export async function StaffShell({ profile, area, children }: StaffShellProps) {
   const platformLogo = settingString(settings, "platform_logo_url", "") || instituteLogo;
   const platformName =
     settingString(settings, "platform_name", "") ||
+    settingString(settings, "institute_name", "") ||
     settingString(settings, "institute_short_name", "") ||
     t.app.shortName;
   const logoUrl = platformLogo || null;

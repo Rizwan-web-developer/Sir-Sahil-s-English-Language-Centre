@@ -15,7 +15,6 @@ import { requireStudent } from "@/lib/auth/session";
 import { getPortalFees } from "@/lib/data/portal";
 import { formatDate, formatMonth, formatPKR } from "@/lib/format";
 import { t } from "@/lib/i18n";
-import { getSettings, settingString } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import type { FeeStatus } from "@/types/domain";
 
@@ -31,10 +30,7 @@ const FEE_BADGES: Record<FeeStatus, string> = {
 
 export default async function PortalFeesPage() {
   const { profile } = await requireStudent();
-  const [fees, settings] = await Promise.all([getPortalFees(profile.id), getSettings()]);
-  const jazzcash = settingString(settings, "payment_jazzcash", "");
-  const easypaisa = settingString(settings, "payment_easypaisa", "");
-  const bank = settingString(settings, "payment_bank", "");
+  const fees = await getPortalFees(profile.id);
 
   return (
     <div className="space-y-5">
@@ -80,14 +76,11 @@ export default async function PortalFeesPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">How to pay</CardTitle>
-          <CardDescription>Use these institute payment details. Reception will confirm your payment and issue a receipt.</CardDescription>
+          <CardTitle className="text-sm">Cash payment</CardTitle>
+          <CardDescription>
+            Fees are paid in cash at reception. Once admin marks your payment as paid, your status updates here automatically.
+          </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-3 text-sm sm:grid-cols-3">
-          <div className="rounded-lg border bg-muted/20 p-3"><p className="text-xs font-medium text-muted-foreground">JazzCash</p><p className="mt-1 whitespace-pre-wrap">{jazzcash || "Contact reception"}</p></div>
-          <div className="rounded-lg border bg-muted/20 p-3"><p className="text-xs font-medium text-muted-foreground">Easypaisa</p><p className="mt-1 whitespace-pre-wrap">{easypaisa || "Contact reception"}</p></div>
-          <div className="rounded-lg border bg-muted/20 p-3"><p className="text-xs font-medium text-muted-foreground">Bank</p><p className="mt-1 whitespace-pre-wrap">{bank || "Contact reception"}</p></div>
-        </CardContent>
       </Card>
 
       {fees.records.length === 0 ? (

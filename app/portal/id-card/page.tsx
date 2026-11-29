@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/shared/page-header";
 import { StudentIdCard } from "@/components/students/id-card";
+import { IdCardDownloadButton } from "@/components/students/id-card-download-button";
 import { requireStudent } from "@/lib/auth/session";
 import { getOwnStudent, getPortalBatch } from "@/lib/data/dashboard";
 import { getSettings, settingString } from "@/lib/settings";
@@ -16,12 +17,15 @@ export default async function PortalIdCardPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        eyebrow="Digital ID"
-        title="My ID Card"
-        description="Show this screen at reception for barcode attendance. Increase screen brightness for easier scanning."
-      />
-      <div className="rounded-2xl border bg-white p-4 dark:bg-slate-950">
+      <div className="print:hidden">
+        <PageHeader
+          eyebrow="Digital ID"
+          title="My ID Card"
+          description="Show this screen at reception for barcode attendance. You can also download it as PDF."
+          actions={<IdCardDownloadButton />}
+        />
+      </div>
+      <div className="rounded-2xl border bg-white p-4 dark:bg-slate-950 print:border-0 print:p-0 print:shadow-none">
         <StudentIdCard
           student={{
             full_name: student.full_name,
@@ -37,7 +41,7 @@ export default async function PortalIdCardPage() {
           logoUrl={settingString(settings, "platform_logo_url", "") || settingString(settings, "institute_logo_url", "") || null}
         />
       </div>
-      <p className="text-xs text-muted-foreground">Tip: you can also print/download your ID card from reception.</p>
+      <p className="text-xs text-muted-foreground print:hidden">Tip: tap “Download PDF”, then choose “Save as PDF” in the print dialog.</p>
     </div>
   );
 }

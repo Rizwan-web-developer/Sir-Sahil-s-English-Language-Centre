@@ -29,6 +29,7 @@ export async function PortalShell({
     null;
   const platformName =
     settingString(settings, "platform_name", "") ||
+    settingString(settings, "institute_name", "") ||
     settingString(settings, "institute_short_name", "") ||
     t.app.shortName;
 
@@ -42,19 +43,19 @@ export async function PortalShell({
       </a>
 
       {/* Mobile header */}
-      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70 lg:hidden">
+      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70 lg:hidden print:hidden">
         <div className="mx-auto flex h-16 w-full max-w-2xl items-center gap-2 px-4">
           <Logo size="sm" logoUrl={logoUrl} name={platformName} />
           <div className="ml-auto flex items-center gap-1.5">
-            <ThemeToggle />
             <UserMenu profile={profile} accountHref="/portal/account" />
+            <ThemeToggle />
           </div>
         </div>
       </header>
 
       <div className="lg:flex">
         {/* Desktop sidebar */}
-        <aside className="hidden lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:w-64 lg:flex-col lg:border-r lg:bg-card/40">
+        <aside className="hidden lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:w-64 lg:flex-col lg:border-r lg:bg-card/40 print:hidden">
           <div className="flex h-16 items-center gap-2 border-b px-5">
             <Logo size="sm" logoUrl={logoUrl} name={platformName} />
           </div>
@@ -65,9 +66,9 @@ export async function PortalShell({
             <PortalDesktopNav />
           </div>
           <div className="flex items-center gap-2 border-t px-4 py-3">
-            <ThemeToggle />
+            <UserMenu profile={profile} accountHref="/portal/account" />
             <div className="ml-auto">
-              <UserMenu profile={profile} accountHref="/portal/account" />
+              <ThemeToggle />
             </div>
           </div>
         </aside>
@@ -81,7 +82,7 @@ export async function PortalShell({
         </main>
       </div>
 
-      <div className="lg:hidden">
+      <div className="lg:hidden print:hidden">
         <PortalBottomNav />
       </div>
 

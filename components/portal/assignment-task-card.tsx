@@ -49,7 +49,7 @@ export function AssignmentTaskCard({ task }: { task: Task }) {
   const canUpload = !task.submission || !["reviewed"].includes(task.submission.status);
 
   function upload() {
-    if (!file) return toast.error("Choose a video file first.");
+    if (!file) return toast.error("Choose a video or photo file first.");
     startTransition(async () => {
       try {
         const presign = await createAssignmentUploadUrlAction({
@@ -113,15 +113,15 @@ export function AssignmentTaskCard({ task }: { task: Task }) {
 
         {canUpload ? (
           <div className="space-y-2 rounded-lg border p-3">
-            <p className="text-xs font-medium flex items-center gap-2"><ClapperboardIcon className="size-3.5" />{task.submission ? "Replace submission" : "Submit video"}</p>
-            <Input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <p className="text-xs font-medium flex items-center gap-2"><ClapperboardIcon className="size-3.5" />{task.submission ? "Replace submission" : "Submit assignment"}</p>
+            <Input type="file" accept="video/mp4,video/quicktime,video/webm,video/*,image/jpeg,image/png,image/webp,image/heic" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional text answer / notes" />
             {progress !== null && <div className="h-2 rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} /></div>}
             <Button size="sm" onClick={upload} disabled={isPending || !file}>
               {isPending ? <Loader2Icon className="size-4 animate-spin" /> : <UploadIcon className="size-4" />}
               {isPending ? "Uploading..." : "Upload & submit"}
             </Button>
-            <p className="text-[11px] text-muted-foreground">MP4/MOV/WEBM, max 200MB. You can replace until reviewed.</p>
+            <p className="text-[11px] text-muted-foreground">Video (MP4/MOV/WEBM, max 200MB) or photo (JPG/PNG/WEBP, max 10MB). You can replace until reviewed.</p>
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">Reviewed submissions cannot be replaced.</p>

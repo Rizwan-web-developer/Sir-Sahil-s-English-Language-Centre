@@ -36,6 +36,9 @@ export async function uploadProfileAvatarAction(formData: FormData): Promise<Res
   const { error } = await supabase.from("profiles").update({ avatar_url: url }).eq("id", session.profile.id);
   if (error) return { ok: false, error: error.message };
 
+  // Keep student records/cards in sync with the profile photo.
+  await supabase.from("students").update({ photo_url: url }).eq("profile_id", session.profile.id);
+
   revalidatePath("/admin", "layout");
   revalidatePath("/owner", "layout");
   revalidatePath("/portal", "layout");

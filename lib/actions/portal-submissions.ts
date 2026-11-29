@@ -24,12 +24,19 @@ export async function createAssignmentUploadUrlAction(input: unknown): Promise<R
   const session = await requireStudent();
   const parsed = presignSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid upload request." };
-  if (!isR2Configured()) return { ok: false, error: "Video storage (R2) is not configured yet. Contact the institute." };
+  if (!isR2Configured()) return { ok: false, error: "File storage (R2) is not configured yet. Contact the institute." };
 
-  const allowed = ["video/mp4", "video/quicktime", "video/webm"];
-  if (!allowed.includes(parsed.data.content_type)) return { ok: false, error: "Only MP4, MOV, or WEBM videos are allowed." };
-  const maxBytes = 200 * 1024 * 1024;
-  if (parsed.data.size_bytes > maxBytes) return { ok: false, error: "Video must be 200 MB or smaller." };
+  const allowedVideo = ["video/mp4", "video/quicktime", "video/webm"];
+  const allowedImage = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+  const isVideo = allowedVideo.includes(parsed.data.content_type);
+  const isImage = allowedImage.includes(parsed.data.content_type);
+  if (!isVideo && !isImage) {
+    return { ok: false, error: "Only MP4/MOV/WEBM videos or JPG/PNG/WEBP images are allowed." };
+  }
+  const maxBytes = isVideo ? 200 * 1024 * 1024 : 10 * 1024 * 1024;
+  if (parsed.data.size_bytes > maxBytes) {
+    return { ok: false, error: isVideo ? "Video must be 200 MB or smaller." : "Image must be 10 MB or smaller." };
+  }
 
   const student = await getOwnStudent(session.profile.id);
   if (!student) return { ok: false, error: "Student record not found." };
