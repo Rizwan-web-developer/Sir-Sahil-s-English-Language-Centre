@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 
 import { DEFAULT_SETTINGS } from "@/lib/constants";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export type SettingsMap = Record<string, unknown>;
@@ -15,7 +16,12 @@ export const getSettings = cache(async (): Promise<SettingsMap> => {
   const merged: SettingsMap = { ...DEFAULT_SETTINGS };
 
   try {
-    const supabase = await createClient();
+    let supabase;
+    try {
+      supabase = createAdminClient();
+    } catch {
+      supabase = await createClient();
+    }
     const { data } = await supabase.from("settings").select("key, value");
 
     for (const row of data ?? []) {

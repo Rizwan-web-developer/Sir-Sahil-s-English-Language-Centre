@@ -25,7 +25,7 @@ export default async function LoginPage() {
       <main className="flex h-full items-center justify-center px-4 py-6 sm:px-6">
         <div className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-auto rounded-2xl border bg-card p-5 shadow-sm sm:p-7">
           <div className="mb-6 flex flex-col items-center text-center">
-            <Logo logoUrl={logoUrl} name={platformName} />
+            <Logo logoUrl={logoUrl} name={platformName} size="lg" />
             <h1 className="mt-4 font-heading text-2xl font-semibold tracking-tight">Welcome</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Sign in to continue to {platformName}.

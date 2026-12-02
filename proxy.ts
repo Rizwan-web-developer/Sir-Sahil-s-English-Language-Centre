@@ -21,7 +21,11 @@ function areaFor(pathname: string) {
 }
 
 function redirectWithCookies(request: NextRequest, path: string, source?: NextResponse) {
-  const response = NextResponse.redirect(new URL(path, request.url));
+  const url = request.nextUrl.clone();
+  const target = new URL(path, request.nextUrl.origin);
+  url.pathname = target.pathname;
+  url.search = target.search;
+  const response = NextResponse.redirect(url);
   source?.cookies.getAll().forEach((cookie) => {
     response.cookies.set(cookie.name, cookie.value);
   });
@@ -32,69 +36,73 @@ export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   const { pathname } = request.nextUrl;
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  try {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  if (!url || !anonKey) {
-    return isPublicPath(pathname) ? response : redirectWithCookies(request, "/login");
-  }
+    if (!url || !anonKey) {
+      return isPublicPath(pathname) ? response : redirectWithCookies(request, "/login");
+    }
 
-  const supabase = createServerClient(url, anonKey, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
+    const supabase = createServerClient(url, anonKey, {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) => {
+            request.cookies.set(name, value);
+          });
+          response = NextResponse.next({ request });
+          cookiesToSet.forEach(({ name, value, options }) => {
+            response.cookies.set(name, value, options);
+          });
+        },
       },
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) => {
-          request.cookies.set(name, value);
-        });
-        response = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) => {
-          response.cookies.set(name, value, options);
-        });
-      },
-    },
-  });
+    });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
-  const isPublic = isPublicPath(pathname);
-  const area = areaFor(pathname);
+    const isPublic = isPublicPath(pathname);
+    const area = areaFor(pathname);
 
-  if (!user) {
-    if (isPublic) return response;
-    return redirectWithCookies(
-      request,
-      pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`,
-      response,
-    );
+    if (!user) {
+      if (isPublic) return response;
+      return redirectWithCookies(
+        request,
+        pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`,
+        response,
+      );
+    }
+
+    let role = user.app_metadata?.role as UserRole | undefined;
+    if (!role || !["owner", "reception", "student"].includes(role)) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (profile?.role) role = profile.role as UserRole;
+    }
+
+    if (!role) {
+      return isPublic ? response : redirectWithCookies(request, "/login", response);
+    }
+
+    const home = ROLE_HOME[role];
+    if (pathname === "/login" || pathname === "/") {
+      return redirectWithCookies(request, home, response);
+    }
+    if (area && !area.roles.includes(role)) {
+      return redirectWithCookies(request, home, response);
+    }
+
+    return response;
+  } catch {
+    return isPublicPath(pathname) ? response : redirectWithCookies(request, "/login", response);
   }
-
-  let role = user.app_metadata?.role as UserRole | undefined;
-  if (!role || !["owner", "reception", "student"].includes(role)) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .maybeSingle();
-    if (profile?.role) role = profile.role as UserRole;
-  }
-
-  if (!role) {
-    return isPublic ? response : redirectWithCookies(request, "/login", response);
-  }
-
-  const home = ROLE_HOME[role];
-  if (pathname === "/login" || pathname === "/") {
-    return redirectWithCookies(request, home, response);
-  }
-  if (area && !area.roles.includes(role)) {
-    return redirectWithCookies(request, home, response);
-  }
-
-  return response;
 }
 
 export const config = {
