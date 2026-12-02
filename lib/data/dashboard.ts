@@ -27,6 +27,9 @@ export type AdminOverview = {
   attendanceToday: number;
   monthCollection: number;
   pendingFeeRecords: number;
+  totalUnpaid: number;
+  blockedStudents: number;
+  remindersSentToday: number;
   todayClasses: ScheduleWithBatch[];
   today: string;
 };
@@ -37,8 +40,13 @@ export async function getAdminOverview(): Promise<AdminOverview> {
   const today = todayInKarachi();
   const monthStart = currentMonthStart();
   const weekday = isoDayOfWeek(today);
+  const blockedCutoff = new Date(`${today.slice(0, 10)}T00:00:00Z`);
+  blockedCutoff.setUTCDate(blockedCutoff.getUTCDate() - 6); // today > due_date+5 => due_date <= today-6
+  const blockedCutoffStr = blockedCutoff.toISOString().slice(0, 10);
+  const startOfDay = `${today}T00:00:00+05:00`;
+  const endOfDay = `${today}T23:59:59.999+05:00`;
 
-  const [students, batches, attendance, payments, pendingFees, schedule] =
+  const [students, batches, attendance, payments, pendingFees, schedule, blockedFeeRows, remindersToday] =
     await Promise.all([
       supabase
         .from("students")
@@ -56,7 +64,7 @@ export async function getAdminOverview(): Promise<AdminOverview> {
       supabase.from("payments").select("amount").gte("paid_on", monthStart),
       supabase
         .from("fee_records")
-        .select("id", { count: "exact", head: true })
+        .select("id, amount_due, discount, amount_paid")
         .in("status", ["pending", "partial", "overdue"]),
       supabase
         .from("batch_schedule")
@@ -65,12 +73,26 @@ export async function getAdminOverview(): Promise<AdminOverview> {
         )
         .eq("day_of_week", weekday)
         .order("start_time", { ascending: true }),
+      supabase
+        .from("fee_records")
+        .select("student_id")
+        .in("status", ["pending", "partial", "overdue"])
+        .lte("due_date", blockedCutoffStr),
+      supabase
+        .from("reminder_log")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "sent")
+        .gte("sent_at", startOfDay)
+        .lte("sent_at", endOfDay),
     ]);
 
   const monthCollection = (payments.data ?? []).reduce(
-    (sum, row) => sum + Number(row.amount ?? 0),
+    (sum, row) => sum + Number((row as { amount?: number }).amount ?? 0),
     0,
   );
+  const pendingRows = (pendingFees.data ?? []) as Array<Record<string, unknown>>;
+  const totalUnpaid = pendingRows.reduce((sum, r) => sum + Math.max(0, Number(r.amount_due ?? 0) - Number(r.discount ?? 0) - Number(r.amount_paid ?? 0)), 0);
+  const blockedStudents = new Set((blockedFeeRows.data ?? []).map((r) => String((r as { student_id: string }).student_id))).size;
 
   const todayClasses = (schedule.data ?? []).map((row) => {
     const record = row as Record<string, unknown>;
@@ -85,7 +107,10 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     activeBatches: batches.count ?? 0,
     attendanceToday: attendance.count ?? 0,
     monthCollection,
-    pendingFeeRecords: pendingFees.count ?? 0,
+    pendingFeeRecords: pendingRows.length,
+    totalUnpaid,
+    blockedStudents,
+    remindersSentToday: remindersToday.count ?? 0,
     todayClasses,
     today,
   };

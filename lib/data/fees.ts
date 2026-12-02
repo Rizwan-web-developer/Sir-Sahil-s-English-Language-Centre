@@ -5,16 +5,12 @@ import { todayInKarachi, currentMonthStart } from "@/lib/format";
 
 type AnyRow = Record<string, unknown>;
 
-/** Day of the month when the invoice becomes overdue. */
-const FEE_DUE_DAY = 10;
-
 /**
  * Create the current month's invoice for every active student that does not
  * have one yet, and move pending invoices past their due date to overdue.
  *
- * Called from the fees screens so dues appear automatically — there is no
- * manual "generate dues" step any more. The unique constraint on
- * (student_id, period_month) keeps concurrent calls safe.
+ * Called from fees screens and cron. Safe to re-run (idempotent) due to unique
+ * (student_id, period_month). Uses per-student fee_due_day (1-28), default 10.
  */
 export async function ensureMonthlyDues(options: { periodMonth?: string; studentId?: string } = {}) {
   const supabase = await createClient();
@@ -23,7 +19,7 @@ export async function ensureMonthlyDues(options: { periodMonth?: string; student
 
   let studentsQuery = supabase
     .from("students")
-    .select("id, monthly_fee, discount")
+    .select("id, monthly_fee, discount, fee_due_day")
     .eq("is_archived", false)
     .eq("status", "active");
   if (options.studentId) studentsQuery = studentsQuery.eq("id", options.studentId);
@@ -47,20 +43,23 @@ export async function ensureMonthlyDues(options: { periodMonth?: string; student
     existingByStudent.set(String(r.student_id), r);
   }
 
-  const dueDate = `${periodMonth.slice(0, 7)}-${String(FEE_DUE_DAY).padStart(2, "0")}`;
   const rows = (students ?? [])
     .map((row) => row as AnyRow)
     .filter((student) => !existingByStudent.has(String(student.id)))
     .filter((student) => Number(student.monthly_fee ?? 0) > 0)
-    .map((student) => ({
-      student_id: String(student.id),
-      period_month: periodMonth,
-      amount_due: Number(student.monthly_fee ?? 0),
-      discount: Number(student.discount ?? 0),
-      amount_paid: 0,
-      due_date: dueDate,
-      status: dueDate < today ? ("overdue" as const) : ("pending" as const),
-    }));
+    .map((student) => {
+      const dueDay = Math.min(28, Math.max(1, Number(student.fee_due_day ?? 10) || 10));
+      const dueDate = `${periodMonth.slice(0, 7)}-${String(dueDay).padStart(2, "0")}`;
+      return {
+        student_id: String(student.id),
+        period_month: periodMonth,
+        amount_due: Number(student.monthly_fee ?? 0),
+        discount: Number(student.discount ?? 0),
+        amount_paid: 0,
+        due_date: dueDate,
+        status: dueDate < today ? ("overdue" as const) : ("pending" as const),
+      };
+    });
 
   if (rows.length > 0) {
     const { error } = await supabase

@@ -18,6 +18,7 @@ import {
   UserRound,
   Users,
   Wallet,
+  BellRing,
   type LucideIcon,
 } from "lucide-react";
 
@@ -72,6 +73,7 @@ export function getStaffNav(_role: UserRole, area: StaffArea): NavGroup[] {
         { label: "Courses", href: "/admin/courses", icon: BookMarked },
         { label: t.nav.attendance, href: "/admin/attendance", icon: ScanLine, dialog: "attendance" },
         { label: t.nav.fees, href: "/admin/fees", icon: Wallet },
+        { label: "Reminders", href: "/admin/fees/reminders", icon: BellRing },
         { label: "Announcements", href: "/admin/announcements", icon: Megaphone },
         { label: t.nav.reports, href: "/admin/reports", icon: ChartColumn },
       ],

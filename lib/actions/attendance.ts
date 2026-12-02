@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
 import { currentMonthStart, formatMonth, isoDayOfWeek, nowTimeInKarachi, todayInKarachi } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { getFeeBlockStatus } from "@/lib/fees/attendance-lock";
 import { normalizeStudentCode } from "@/lib/utils/barcode";
 import type { SessionType } from "@/types/domain";
 
@@ -126,12 +127,15 @@ export async function markAttendanceAction(args: {
   status: "present" | "late" | "absent" | "leave";
   marked_via: "scanner" | "manual_code" | "search" | "camera" | "manual_edit";
   note?: string;
+  overrideFeeBlock?: boolean;
+  overrideReason?: string;
 }): Promise<
   ActionResult<{
     student: StudentSummary;
     status: string;
     alreadyMarked: boolean;
     feePending: number;
+    feeBlocked: boolean;
   }>
 > {
   await requireStaff();
@@ -164,6 +168,20 @@ export async function markAttendanceAction(args: {
     .maybeSingle();
   if (!enrollment) return { ok: false, error: "Student is not in this batch.", code: "wrong_batch" };
 
+  // Fee lock: unpaid fee and today > due_date + 5 days
+  const feeBlock = await getFeeBlockStatus(String(student.id), args.date);
+  if (feeBlock.blocked && (args.status === "present" || args.status === "late")) {
+    if (!args.overrideFeeBlock) {
+      return { ok: false, error: "Fees Not Paid. Attendance is locked until fee is cleared or admin overrides.", code: "fee_blocked" };
+    }
+    await supabase.from("attendance_overrides").insert({
+      student_id: String(student.id),
+      batch_id: args.batch_id,
+      date: args.date,
+      reason: args.overrideReason ?? "Admin override for fee-blocked attendance",
+    });
+  }
+
   // Duplicate check
   const { data: existing } = await supabase
     .from("attendance")
@@ -182,6 +200,7 @@ export async function markAttendanceAction(args: {
         status: String((existing as Record<string, unknown>).status),
         alreadyMarked: true,
         feePending: 0,
+        feeBlocked: feeBlock.blocked,
       },
       message: "Already marked.",
     };
@@ -217,6 +236,7 @@ export async function markAttendanceAction(args: {
       status: args.status,
       alreadyMarked: false,
       feePending,
+      feeBlocked: feeBlock.blocked,
     },
     message: "Attendance marked.",
   };
@@ -236,6 +256,8 @@ export async function quickAttendanceAction(args: {
   date?: string;
   via?: "scanner" | "manual_code" | "search" | "camera" | "manual_edit";
   status?: "present" | "late";
+  overrideFeeBlock?: boolean;
+  overrideReason?: string;
 }): Promise<
   ActionResult<{
     student: StudentSummary;
@@ -244,6 +266,7 @@ export async function quickAttendanceAction(args: {
     status: string;
     alreadyMarked: boolean;
     fee: Awaited<ReturnType<typeof getCurrentMonthFee>>;
+    feeBlocked: boolean;
   }>
 > {
   await requireStaff();
@@ -319,8 +342,21 @@ export async function quickAttendanceAction(args: {
     .maybeSingle();
 
   const fee = await getCurrentMonthFee(student.id);
+  const feeBlock = await getFeeBlockStatus(student.id, date);
   const studentSummary = summarizeStudent(student);
   const status = args.status ?? "present";
+
+  if (feeBlock.blocked && (status === "present" || status === "late") && !args.overrideFeeBlock) {
+    return { ok: false, error: "Fees Not Paid. Attendance is locked until fee is cleared or admin overrides.", code: "fee_blocked" };
+  }
+  if (feeBlock.blocked && args.overrideFeeBlock && (status === "present" || status === "late")) {
+    await supabase.from("attendance_overrides").insert({
+      student_id: student.id,
+      batch_id: placement.batch_id,
+      date,
+      reason: args.overrideReason ?? "Admin override for fee-blocked attendance",
+    });
+  }
 
   if (existing) {
     const existingStatus = String((existing as Record<string, unknown>).status);
@@ -343,6 +379,7 @@ export async function quickAttendanceAction(args: {
           status: "present",
           alreadyMarked: false,
           fee,
+          feeBlocked: feeBlock.blocked,
         },
         message: "Attendance marked present.",
       };
@@ -359,6 +396,7 @@ export async function quickAttendanceAction(args: {
         status: existingStatus,
         alreadyMarked: true,
         fee,
+        feeBlocked: feeBlock.blocked,
       },
       message: "Already marked.",
     };
@@ -385,6 +423,7 @@ export async function quickAttendanceAction(args: {
       status,
       alreadyMarked: false,
       fee,
+      feeBlocked: feeBlock.blocked,
     },
     message: "Attendance marked.",
   };

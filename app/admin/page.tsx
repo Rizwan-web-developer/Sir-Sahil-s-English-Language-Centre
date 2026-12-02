@@ -3,12 +3,14 @@ import Link from "next/link";
 import {
   ArrowRightIcon,
   BadgeCheckIcon,
+  BellRingIcon,
   CalendarDaysIcon,
   CalendarX2Icon,
   LayersIcon,
   ReceiptTextIcon,
   ScanBarcodeIcon,
   ScanLineIcon,
+  ShieldAlertIcon,
   UsersIcon,
   WalletIcon,
   type LucideIcon,
@@ -76,32 +78,15 @@ export default async function AdminDashboardPage() {
 
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label={t.dashboard.activeStudents}
-          value={overview.activeStudents}
-          hint="Enrolled and active"
-          icon={UsersIcon}
-        />
-        <StatCard
-          label={t.dashboard.activeBatches}
-          value={overview.activeBatches}
-          hint={t.classType.weekday + " & " + t.classType.weekend}
-          icon={LayersIcon}
-          tone="gold"
-        />
-        <StatCard
-          label={t.dashboard.todayAttendance}
-          value={overview.attendanceToday}
-          hint={dayLabel(weekday)}
-          icon={ScanLineIcon}
-          tone="neutral"
-        />
-        <StatCard
-          label={t.dashboard.monthCollection}
-          value={formatPKR(overview.monthCollection)}
-          hint={`${overview.pendingFeeRecords} ${t.dashboard.feesToRecover.toLowerCase()}`}
-          icon={WalletIcon}
-        />
+        <StatCard label={t.dashboard.activeStudents} value={overview.activeStudents} hint="Enrolled and active" icon={UsersIcon} />
+        <StatCard label={t.dashboard.activeBatches} value={overview.activeBatches} hint={t.classType.weekday + " & " + t.classType.weekend} icon={LayersIcon} tone="gold" />
+        <StatCard label={t.dashboard.todayAttendance} value={overview.attendanceToday} hint={dayLabel(weekday)} icon={ScanLineIcon} tone="neutral" />
+        <StatCard label={t.dashboard.monthCollection} value={formatPKR(overview.monthCollection)} hint={`${overview.pendingFeeRecords} ${t.dashboard.feesToRecover.toLowerCase()}`} icon={WalletIcon} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <StatCard label="Total unpaid" value={formatPKR(overview.totalUnpaid)} hint="Pending/partial/overdue balance" icon={WalletIcon} />
+        <StatCard label="Blocked students" value={overview.blockedStudents} hint="Unpaid fee > 5 days after due date" icon={ShieldAlertIcon} />
+        <StatCard label="Reminders sent today" value={overview.remindersSentToday} hint="WhatsApp fee reminders" icon={BellRingIcon} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1.55fr_1fr]">

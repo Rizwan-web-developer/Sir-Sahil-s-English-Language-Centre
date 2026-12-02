@@ -26,6 +26,9 @@ type ScanResult = {
   detail: string;
   photo?: string | null;
   feePending?: number;
+  feeBlocked?: boolean;
+  blockedCode?: string;
+  blockedBy?: "code" | "student_id";
 };
 
 function normalizeCode(input: string) {
@@ -79,7 +82,7 @@ export function ScanKiosk({ today, schedules, enrollments, marked }: Props) {
     }).slice(0, 8);
   }, [search, batchEnrollments]);
 
-  async function mark(by: "code" | "student_id", value: string, via: "scanner" | "manual_code" | "search" | "camera" | "manual_edit", status: "present" | "late" | "absent" | "leave" = "present") {
+  async function mark(by: "code" | "student_id", value: string, via: "scanner" | "manual_code" | "search" | "camera" | "manual_edit", status: "present" | "late" | "absent" | "leave" = "present", overrideFeeBlock = false) {
     if (!batchId) { toast.error("Select a batch."); return; }
     const code = by === "code" ? normalizeCode(value) : value;
     startTransition(async () => {
@@ -92,17 +95,20 @@ export function ScanKiosk({ today, schedules, enrollments, marked }: Props) {
           date: today,
           status,
           marked_via: via,
+          overrideFeeBlock,
+          overrideReason: overrideFeeBlock ? "Admin override from scan kiosk" : undefined,
         });
         if (!res.ok) {
-          setResult({ tone: "error", title: "Not marked", detail: res.error });
+          const blocked = (res as { code?: string }).code === "fee_blocked";
+          setResult({ tone: "error", title: blocked ? "Fees Not Paid" : "Not marked", detail: res.error, feeBlocked: blocked, blockedCode: blocked ? code : undefined, blockedBy: blocked ? by : undefined });
           return;
         }
         const d = res.data;
         if (d.alreadyMarked) {
-          setResult({ tone: "warning", title: "Already marked", detail: `${d.student.full_name} (ID ${d.student.student_number}) is already ${d.status}.`, photo: d.student.photo_url });
+          setResult({ tone: "warning", title: "Already marked", detail: `${d.student.full_name} (ID ${d.student.student_number}) is already ${d.status}.`, photo: d.student.photo_url, feeBlocked: d.feeBlocked });
         } else {
           setLocalMarked((prev) => [...prev, { student_id: d.student.id, batch_id: batchId, session_type: sessionType, date: today, status: d.status }]);
-          setResult({ tone: "success", title: d.status === "late" ? "LATE" : "PRESENT", detail: `${d.student.full_name} (ID ${d.student.student_number})`, photo: d.student.photo_url, feePending: d.feePending });
+          setResult({ tone: "success", title: d.status === "late" ? "LATE" : "PRESENT", detail: `${d.student.full_name} (ID ${d.student.student_number})`, photo: d.student.photo_url, feePending: d.feePending, feeBlocked: d.feeBlocked });
         }
       } catch {
         setOfflineQueue((prev) => [...prev, { code, at: new Date().toISOString() }]);
@@ -201,6 +207,11 @@ export function ScanKiosk({ today, schedules, enrollments, marked }: Props) {
                 <p className="text-lg font-semibold">{result.title}</p>
                 <p className="text-sm text-muted-foreground">{result.detail}</p>
                 {result.feePending ? <p className="mt-2 text-xs text-gold-foreground dark:text-gold">Fee pending: PKR {result.feePending.toLocaleString()}</p> : null}
+                {result.feeBlocked && result.blockedCode && result.blockedBy && (
+                  <Button type="button" size="sm" variant="outline" className="mt-3" disabled={isPending} onClick={() => void mark(result.blockedBy!, result.blockedCode!, "manual_edit", "present", true)}>
+                    Override &amp; mark present
+                  </Button>
+                )}
               </div>
             )}
 
