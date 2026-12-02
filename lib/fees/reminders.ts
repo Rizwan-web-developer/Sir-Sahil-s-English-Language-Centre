@@ -100,7 +100,8 @@ export async function runDailyFeeReminders() {
     .lte("sent_at", endOfDay);
   let remainingCap = Math.max(0, dailyCap - Number(sentTodayCount ?? 0));
 
-  let queued = 0, sent = 0, skipped = 0, failed = 0;
+  let queued = 0, skipped = 0, failed = 0;
+  const sent = 0;
 
   for (const fee of fees) {
     const student = students.get(fee.student_id);
@@ -165,34 +166,22 @@ export async function runDailyFeeReminders() {
       const { data: logRow } = await supabase.from("reminder_log").upsert(logPayload, { onConflict: "fee_id,type,recipient_number" }).select("id").single();
       const logId = (logRow as { id?: string } | null)?.id;
 
-      // Send with small random delay; in serverless cron keep it short to avoid timeout
-      const delayMs = 500 + Math.floor(Math.random() * 1500);
-      await new Promise((res) => setTimeout(res, delayMs));
-
-      // Final status re-check before send
-      const { data: finalFee } = await supabase.from("fee_records").select("status").eq("id", fee.id).maybeSingle();
-      if (!finalFee || !isUnpaid(String((finalFee as { status?: string }).status))) {
-        if (logId) await supabase.from("reminder_log").update({ status: "skipped", error: "Fee paid before send" }).eq("id", logId);
-        skipped++;
-        continue;
-      }
-
-      let result = await sendWhatsApp(r.number, message);
-      let attempts = 1;
-      while (!result.ok && attempts < 2) {
-        attempts++;
-        await new Promise((res) => setTimeout(res, 1000));
-        result = await sendWhatsApp(r.number, message);
-      }
-
-      if (result.ok) {
-        if (logId) await supabase.from("reminder_log").update({ status: "sent", sent_at: new Date().toISOString(), error: null }).eq("id", logId);
-        sent++; remainingCap--;
-      } else {
-        if (logId) await supabase.from("reminder_log").update({ status: "failed", error: result.error }).eq("id", logId);
+      // Enqueue for persistent worker (8-20s delay, daily cap, reconnect pause handled by worker).
+      const { error: jobErr } = await supabase.from("whatsapp_jobs").upsert({
+        reminder_log_id: logId,
+        recipient_number: r.number,
+        message,
+        status: "queued",
+        attempts: 0,
+        max_attempts: 2,
+        scheduled_for: new Date().toISOString(),
+      }, { onConflict: "reminder_log_id" });
+      if (jobErr) {
+        if (logId) await supabase.from("reminder_log").update({ status: "failed", error: jobErr.message }).eq("id", logId);
         failed++;
+      } else {
+        queued++; remainingCap--;
       }
-      queued++;
     }
   }
 

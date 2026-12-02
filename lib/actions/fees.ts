@@ -103,3 +103,38 @@ export async function voidPaymentAction(raw: { payment_id: string; reason: strin
   revalidatePath("/admin/fees");
   return { ok: true, data: undefined, message: "Payment voided." };
 }
+
+export async function markFeePaidAction(raw: { fee_id: string; paid_on?: string }): Promise<ActionResult> {
+  await requireStaff();
+  const supabase = await createClient();
+  const { data: fee } = await supabase.from("fee_records").select("id, amount_due, discount, amount_paid, student_id").eq("id", raw.fee_id).maybeSingle();
+  if (!fee) return { ok: false, error: "Fee record not found." };
+  const r = fee as Record<string, unknown>;
+  const due = Number(r.amount_due ?? 0);
+  const discount = Number(r.discount ?? 0);
+  const paidAt = raw.paid_on ? new Date(raw.paid_on).toISOString() : new Date().toISOString();
+  const { error } = await supabase.from("fee_records").update({ amount_paid: Math.max(0, due - discount), status: "paid", paid_at: paidAt }).eq("id", raw.fee_id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/admin/fees");
+  revalidatePath(`/admin/students/${String(r.student_id)}`);
+  return { ok: true, data: undefined, message: "Fee marked as paid." };
+}
+
+export async function bulkMarkFeesPaidAction(raw: { fee_ids: string[]; paid_on?: string }): Promise<ActionResult<{ updated: number }>> {
+  await requireStaff();
+  const ids = Array.from(new Set((raw.fee_ids ?? []).filter(Boolean)));
+  if (ids.length === 0) return { ok: false, error: "No fee records selected." };
+  const supabase = await createClient();
+  const { data: fees } = await supabase.from("fee_records").select("id, amount_due, discount, student_id").in("id", ids);
+  const rows = (fees ?? []) as Array<Record<string, unknown>>;
+  const paidAt = raw.paid_on ? new Date(raw.paid_on).toISOString() : new Date().toISOString();
+  let updated = 0;
+  for (const r of rows) {
+    const due = Number(r.amount_due ?? 0);
+    const discount = Number(r.discount ?? 0);
+    const { error } = await supabase.from("fee_records").update({ amount_paid: Math.max(0, due - discount), status: "paid", paid_at: paidAt }).eq("id", String(r.id));
+    if (!error) updated++;
+  }
+  revalidatePath("/admin/fees");
+  return { ok: true, data: { updated }, message: `${updated} fee record(s) marked as paid.` };
+}

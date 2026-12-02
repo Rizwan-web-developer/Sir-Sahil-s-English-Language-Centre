@@ -205,3 +205,68 @@ Access is enforced in three places:
 - Audit triggers record important mutations in `audit_logs`.
 - R2/Supabase storage objects should be private; serve via signed URLs only.
 - Add rate limiting/WAF at edge/platform for login and scan endpoints before public go-live.
+
+## Fee Reminders + WhatsApp (VPS/PM2)
+
+This feature adds monthly fee generation, WhatsApp reminders, attendance fee lock, reminder logs, and dashboard metrics.
+
+### Database migrations
+Run new migrations in order after existing ones:
+- `supabase/migrations/021_fee_whatsapp_reminders.sql`
+- `supabase/migrations/022_whatsapp_jobs_unique.sql`
+- `supabase/migrations/023_fees_view.sql`
+
+### Environment variables
+Set in `.env.local` / VPS env:
+- `CRON_SECRET` - protects cron endpoints
+- `WHATSAPP_PROVIDER=worker` (or `log` for local testing)
+- `WHATSAPP_SESSION_PATH=.wwebjs_auth`
+- `WHATSAPP_DAILY_CAP=800`
+- Supabase service vars for worker: `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`
+
+### Cron endpoints (Asia/Karachi schedule)
+Call with `Authorization: Bearer $CRON_SECRET`:
+- `GET /api/cron/fees-monthly` - 1st of month, idempotent
+- `GET /api/cron/reminders-daily` - daily 9:00 AM PKT
+
+Example crontab on VPS:
+```cron
+0 4 1 * * curl -H "Authorization: Bearer $CRON_SECRET" https://your-domain/api/cron/fees-monthly
+0 4 * * * curl -H "Authorization: Bearer $CRON_SECRET" https://your-domain/api/cron/reminders-daily
+```
+(04:00 UTC = 09:00 Asia/Karachi; adjust for your server timezone.)
+
+### WhatsApp worker (24/7 VPS)
+The Next.js app enqueues `whatsapp_jobs`; the worker sends them via whatsapp-web.js (LocalAuth).
+
+```bash
+npm install
+npm run build
+npm run worker:whatsapp
+```
+
+Or with PM2:
+```bash
+npm i -g pm2
+pm2 start ecosystem.config.cjs
+pm2 save
+pm2 startup
+```
+
+### QR linking steps
+1. Open Admin > Settings > WhatsApp connection.
+2. Click **Connect WhatsApp**.
+3. Ensure `selc-whatsapp-worker` is running on VPS.
+4. Scan QR in WhatsApp > Linked Devices.
+5. Status becomes Connected; reminders queue will drain with 8-20s random delay, daily cap, and pause on disconnect.
+
+### RAM / VPS
+- Minimum: 1 vCPU, 2 GB RAM (Next.js + WhatsApp worker + Chromium).
+- Recommended: 2 vCPU, 4 GB RAM for stable Puppeteer/Chromium.
+- Persistent disk required for `.wwebjs_auth` session.
+
+### Reminder rules
+- Before reminder: `due_date - 5 days`, unpaid only.
+- After reminder: `due_date + 5 days`, unpaid only, re-checks status before send.
+- No duplicates: unique `reminder_log(fee_id,type,recipient_number)`.
+- Attendance lock: unpaid fee and `today > due_date + 5` blocks Present/Late unless admin override (logged).

@@ -2,30 +2,45 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { WalletIcon } from "lucide-react";
 
+import { FeeRecordsTable } from "@/components/fees/fee-records-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireStaff } from "@/lib/auth/session";
-import { getFeeDashboard } from "@/lib/data/fees";
+import { getFeeDashboard, getFeeRecords } from "@/lib/data/fees";
+import { createClient } from "@/lib/supabase/server";
 import { formatPKR } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Fees" };
 
-export default async function FeesPage() {
+export default async function FeesPage({ searchParams }: { searchParams: Promise<{ month?: string; status?: string; batch?: string }> }) {
   await requireStaff();
-  const data = await getFeeDashboard();
+  const sp = await searchParams;
+  const month = sp.month ?? new Date().toISOString().slice(0, 7);
+  const status = sp.status ?? "all";
+  const batch = sp.batch ?? "";
+  const supabase = await createClient();
+  const [data, records, { data: batches }] = await Promise.all([
+    getFeeDashboard(),
+    getFeeRecords({ month, status, batch }),
+    supabase.from("batches").select("id, name").order("start_time"),
+  ]);
 
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="Finance"
         title="Fees & recovery"
-        description="Monthly dues, collections, and overdue recovery."
+        description="Monthly dues, collections, reminders, and overdue recovery."
         actions={
-          <Button nativeButton={false} render={<Link href="/admin/fees/collect" />}>Collect fee</Button>
+          <div className="flex gap-2">
+            <Button nativeButton={false} variant="outline" render={<Link href="/admin/fees/reminders" />}>Reminder log</Button>
+            <Button nativeButton={false} render={<Link href="/admin/fees/collect" />}>Collect fee</Button>
+          </div>
         }
       />
 
@@ -35,6 +50,29 @@ export default async function FeesPage() {
         <StatCard label="Pending" value={formatPKR(data.pending)} icon={WalletIcon} tone="neutral" />
         <StatCard label="Overdue" value={formatPKR(data.overdueAmount)} icon={WalletIcon} />
       </div>
+
+      <Card>
+        <CardHeader><CardTitle>Filters</CardTitle></CardHeader>
+        <CardContent>
+          <form className="grid gap-3 md:grid-cols-4">
+            <div className="space-y-1.5"><label className="text-sm font-medium">Month</label><Input type="month" name="month" defaultValue={month} /></div>
+            <div className="space-y-1.5"><label className="text-sm font-medium">Status</label>
+              <select name="status" defaultValue={status} className="h-9 w-full rounded-md border bg-background px-3 text-sm">
+                <option value="all">All</option><option value="pending">Pending</option><option value="partial">Partial</option><option value="overdue">Overdue</option><option value="paid">Paid</option><option value="waived">Waived</option>
+              </select>
+            </div>
+            <div className="space-y-1.5"><label className="text-sm font-medium">Batch</label>
+              <select name="batch" defaultValue={batch} className="h-9 w-full rounded-md border bg-background px-3 text-sm">
+                <option value="">All batches</option>
+                {(batches ?? []).map((b) => { const row = b as { id: string; name: string }; return <option key={row.id} value={row.id}>{row.name}</option>; })}
+              </select>
+            </div>
+            <div className="flex items-end"><Button type="submit" variant="outline">Apply</Button></div>
+          </form>
+        </CardContent>
+      </Card>
+
+      <FeeRecordsTable rows={records} />
 
       <Card>
         <CardHeader><CardTitle>Defaulters / pending recovery</CardTitle></CardHeader>

@@ -140,3 +140,29 @@ export async function getStudentsForCollection(q: string) {
     .limit(20);
   return data ?? [];
 }
+
+export async function getFeeRecords(filters: { month?: string; status?: string; batch?: string } = {}) {
+  await ensureMonthlyDues(filters.month ? { periodMonth: `${filters.month}-01` } : undefined);
+  const supabase = await createClient();
+  let q = supabase
+    .from("fee_records")
+    .select("id, student_id, period_month, due_date, amount_due, discount, amount_paid, status, paid_at, student:students(id, full_name, student_number, phone, status)")
+    .order("due_date", { ascending: true })
+    .limit(300);
+  if (filters.month) q = q.eq("period_month", `${filters.month}-01`);
+  if (filters.status && filters.status !== "all") q = q.eq("status", filters.status);
+  const { data } = await q;
+  let rows = (data ?? []) as Array<Record<string, unknown>>;
+
+  if (filters.batch) {
+    const { data: bs } = await supabase.from("batch_students").select("student_id").eq("batch_id", filters.batch).eq("active", true);
+    const ids = new Set((bs ?? []).map((r) => String((r as { student_id: string }).student_id)));
+    rows = rows.filter((r) => ids.has(String(r.student_id)));
+  }
+
+  return rows.map((r) => {
+    const student = (Array.isArray(r.student) ? r.student[0] : r.student) as Record<string, unknown> | null;
+    const balance = Math.max(0, Number(r.amount_due ?? 0) - Number(r.discount ?? 0) - Number(r.amount_paid ?? 0));
+    return { ...r, student, balance };
+  });
+}

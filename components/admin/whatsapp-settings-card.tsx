@@ -27,10 +27,10 @@ export function WhatsAppSettingsCard() {
   }
 
   useEffect(() => {
-    void load();
     const t = setInterval(() => { void load(); }, 5000);
+    void (async () => { await load(); })();
     return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/set-state-in-effect
   }, []);
 
   function action(path: string, body?: unknown) {
