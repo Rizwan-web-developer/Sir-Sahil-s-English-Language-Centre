@@ -8,13 +8,14 @@ import { createClient } from "@/lib/supabase/server";
 
 export type SettingsMap = Record<string, unknown>;
 
-/**
- * Read institute settings, merged over safe defaults.
- * Cached per request. Missing table (pre-migration) falls back to defaults.
- */
-export const getSettings = cache(async (): Promise<SettingsMap> => {
-  const merged: SettingsMap = { ...DEFAULT_SETTINGS };
+let settingsCache: { data: SettingsMap; expiresAt: number } | null = null;
+const SETTINGS_TTL_MS = 60_000;
 
+async function loadSettings(): Promise<SettingsMap> {
+  const now = Date.now();
+  if (settingsCache && settingsCache.expiresAt > now) return settingsCache.data;
+
+  const merged: SettingsMap = { ...DEFAULT_SETTINGS };
   try {
     let supabase;
     try {
@@ -23,7 +24,6 @@ export const getSettings = cache(async (): Promise<SettingsMap> => {
       supabase = await createClient();
     }
     const { data } = await supabase.from("settings").select("key, value");
-
     for (const row of data ?? []) {
       if (row?.key) merged[row.key as string] = row.value;
     }
@@ -31,8 +31,15 @@ export const getSettings = cache(async (): Promise<SettingsMap> => {
     // Supabase might not be configured yet; defaults keep the UI usable.
   }
 
+  settingsCache = { data: merged, expiresAt: now + SETTINGS_TTL_MS };
   return merged;
-});
+}
+
+/**
+ * Read institute settings, merged over safe defaults.
+ * Cached per request and in memory for 60s to reduce DB load.
+ */
+export const getSettings = cache(async (): Promise<SettingsMap> => loadSettings());
 
 export function settingString(
   settings: SettingsMap,
