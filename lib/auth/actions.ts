@@ -24,6 +24,27 @@ export type ChangePasswordResult =
  * Sign in staff with email or students with student code / phone.
  * Students are mapped to their generated `<code>@selc.local` auth email.
  */
+const LOGIN_TIMEOUT_MS = 15_000;
+
+async function withTimeout<T>(promise: PromiseLike<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve(promise),
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(label)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function isBadCredentials(message: string) {
+  const m = message.toLowerCase();
+  return m.includes("invalid login") || m.includes("invalid credentials") || m.includes("invalid grant");
+}
+
 export async function loginAction(input: LoginInput): Promise<LoginResult> {
   const parsed = loginSchema.safeParse(input);
 
@@ -47,45 +68,75 @@ export async function loginAction(input: LoginInput): Promise<LoginResult> {
   let email = identifier.trim();
 
   if (!email.includes("@")) {
-    const { data: resolved, error: resolveError } = await supabase.rpc(
-      "resolve_login_email",
-      { identifier },
+    try {
+      const { data: resolved, error: resolveError } = await withTimeout(
+        supabase.rpc("resolve_login_email", { identifier }),
+        LOGIN_TIMEOUT_MS,
+        "Login service timed out. Check your Supabase connection and .env keys.",
+      );
+
+      if (resolveError) {
+        console.error("[login] resolve_login_email failed:", resolveError.message);
+        return { error: "Could not verify the student account. Check the Supabase connection and try again." };
+      }
+      if (!resolved) {
+        return { error: ERROR_CODES.invalidCredentials };
+      }
+
+      email = String(resolved);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Login service unavailable.";
+      console.error("[login] resolve step failed:", message);
+      return { error: message };
+    }
+  }
+
+  try {
+    const { data: authData, error: authError } = await withTimeout(
+      supabase.auth.signInWithPassword({
+        email: email.toLowerCase(),
+        password,
+      }),
+      LOGIN_TIMEOUT_MS,
+      "Sign-in timed out. Check NEXT_PUBLIC_SUPABASE_URL / ANON_KEY and your internet connection.",
     );
 
-    if (resolveError || !resolved) {
-      return { error: ERROR_CODES.invalidCredentials };
+    if (authError || !authData.user) {
+      const message = authError?.message ?? "Sign-in failed.";
+      if (isBadCredentials(message)) {
+        return { error: ERROR_CODES.invalidCredentials };
+      }
+      console.error("[login] auth failed:", message);
+      return { error: `Could not sign in: ${message}` };
     }
 
-    email = String(resolved);
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role, is_active, default_panel")
+      .eq("id", authData.user.id)
+      .maybeSingle();
+
+    if (!profile) {
+      await supabase.auth.signOut();
+      return { error: ERROR_CODES.missingProfile };
+    }
+
+    if (!profile.is_active) {
+      await supabase.auth.signOut();
+      return { error: ERROR_CODES.inactive };
+    }
+
+    redirect(ROLE_HOME[profile.role as UserRole]);
+  } catch (error) {
+    // `redirect()` throws a special Next.js error; rethrow it.
+    if (error && typeof error === "object" && "digest" in error) {
+      const digest = String((error as { digest?: unknown }).digest ?? "");
+      if (digest.startsWith("NEXT_REDIRECT")) throw error;
+    }
+    const message = error instanceof Error ? error.message : "Sign-in failed.";
+    console.error("[login] failed:", message);
+    return { error: message };
   }
-
-  const { data: authData, error: authError } =
-    await supabase.auth.signInWithPassword({
-      email: email.toLowerCase(),
-      password,
-    });
-
-  if (authError || !authData.user) {
-    return { error: t.auth.loginFailed };
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role, is_active, default_panel")
-    .eq("id", authData.user.id)
-    .maybeSingle();
-
-  if (!profile) {
-    await supabase.auth.signOut();
-    return { error: ERROR_CODES.missingProfile };
-  }
-
-  if (!profile.is_active) {
-    await supabase.auth.signOut();
-    return { error: ERROR_CODES.inactive };
-  }
-
-  redirect(ROLE_HOME[profile.role as UserRole]);
 }
 
 export async function logoutAction(): Promise<void> {
