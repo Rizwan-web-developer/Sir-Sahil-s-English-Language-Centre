@@ -56,12 +56,21 @@ export async function loginAction(input: LoginInput): Promise<LoginResult> {
 
   // Fail with a readable message instead of crashing the error boundary when
   // the project keys are missing (e.g. a fresh deployment).
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !supabaseAnonKey) {
     return {
       error:
         "Login is not configured yet. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local.",
     };
   }
+  const supabaseHost = (() => {
+    try {
+      return new URL(supabaseUrl).host;
+    } catch {
+      return supabaseUrl;
+    }
+  })();
 
   const supabase = await createClient();
 
@@ -77,7 +86,9 @@ export async function loginAction(input: LoginInput): Promise<LoginResult> {
 
       if (resolveError) {
         console.error("[login] resolve_login_email failed:", resolveError.message);
-        return { error: "Could not verify the student account. Check the Supabase connection and try again." };
+        return {
+          error: `Could not verify the student account (${resolveError.message}). Check Supabase URL/keys (current host: ${supabaseHost}).`,
+        };
       }
       if (!resolved) {
         return { error: ERROR_CODES.invalidCredentials };
@@ -87,7 +98,7 @@ export async function loginAction(input: LoginInput): Promise<LoginResult> {
     } catch (error) {
       const message = error instanceof Error ? error.message : "Login service unavailable.";
       console.error("[login] resolve step failed:", message);
-      return { error: message };
+      return { error: `${message} (Supabase host: ${supabaseHost})` };
     }
   }
 
@@ -107,7 +118,7 @@ export async function loginAction(input: LoginInput): Promise<LoginResult> {
         return { error: ERROR_CODES.invalidCredentials };
       }
       console.error("[login] auth failed:", message);
-      return { error: `Could not sign in: ${message}` };
+      return { error: `Could not sign in: ${message} (Supabase host: ${supabaseHost})` };
     }
 
     const { data: profile } = await supabase
@@ -135,7 +146,7 @@ export async function loginAction(input: LoginInput): Promise<LoginResult> {
     }
     const message = error instanceof Error ? error.message : "Sign-in failed.";
     console.error("[login] failed:", message);
-    return { error: message };
+    return { error: `${message} (Supabase host: ${supabaseHost})` };
   }
 }
 
