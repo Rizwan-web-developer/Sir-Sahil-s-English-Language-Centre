@@ -3,7 +3,6 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayInKarachi } from "@/lib/format";
 import { normalizePakistaniNumber } from "@/lib/whatsapp/number";
-import { sendWhatsApp } from "@/lib/whatsapp/send";
 
 type FeeRow = {
   id: string;
