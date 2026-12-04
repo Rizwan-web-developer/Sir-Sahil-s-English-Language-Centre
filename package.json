@@ -14,6 +14,7 @@
     "seed:db": "node scripts/seed-db.mjs",
     "seed:db:reset": "node scripts/seed-db.mjs --reset",
     "qa": "node --import tsx scripts/qa.mjs",
+    "qa:ui": "node scripts/qa-ui.mjs",
     "qa:whatsapp": "node worker/whatsapp-worker.mjs --dry-run --once",
     "worker:whatsapp": "node worker/whatsapp-worker.mjs",
     "pm2:start": "pm2 start ecosystem.config.cjs",
