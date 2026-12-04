@@ -6,6 +6,12 @@ import type { UserRole } from "@/types/domain";
 
 const PUBLIC_PATHS = ["/login", "/auth", "/verify"];
 
+/**
+ * Machine-to-machine routes that authenticate themselves (Bearer secret or a
+ * session check that must return JSON 401 rather than an HTML redirect).
+ */
+const SELF_AUTH_PATHS = ["/api/cron", "/api/whatsapp"];
+
 const AREA_RULES: Array<{ prefix: string; roles: UserRole[] }> = [
   { prefix: "/admin", roles: ["reception"] },
   { prefix: "/owner", roles: ["owner"] },
@@ -14,6 +20,10 @@ const AREA_RULES: Array<{ prefix: string; roles: UserRole[] }> = [
 
 function isPublicPath(pathname: string) {
   return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+}
+
+function isSelfAuthPath(pathname: string) {
+  return SELF_AUTH_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
 function areaFor(pathname: string) {
@@ -41,7 +51,9 @@ export async function proxy(request: NextRequest) {
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
     if (!url || !anonKey) {
-      return isPublicPath(pathname) ? response : redirectWithCookies(request, "/login");
+      return isPublicPath(pathname) || isSelfAuthPath(pathname)
+        ? response
+        : redirectWithCookies(request, "/login");
     }
 
     const supabase = createServerClient(url, anonKey, {
@@ -66,10 +78,11 @@ export async function proxy(request: NextRequest) {
     } = await supabase.auth.getUser();
 
     const isPublic = isPublicPath(pathname);
+    const isSelfAuth = isSelfAuthPath(pathname);
     const area = areaFor(pathname);
 
     if (!user) {
-      if (isPublic) return response;
+      if (isPublic || isSelfAuth) return response;
       return redirectWithCookies(
         request,
         pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`,
@@ -88,7 +101,7 @@ export async function proxy(request: NextRequest) {
     }
 
     if (!role) {
-      return isPublic ? response : redirectWithCookies(request, "/login", response);
+      return isPublic || isSelfAuth ? response : redirectWithCookies(request, "/login", response);
     }
 
     const home = ROLE_HOME[role];

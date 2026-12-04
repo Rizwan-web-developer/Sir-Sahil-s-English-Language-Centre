@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { todayInKarachi } from "@/lib/format";
 
 export type FeeBlockStatus = {
@@ -15,20 +16,46 @@ function addDays(dateStr: string, days: number) {
   return d.toISOString().slice(0, 10);
 }
 
-export async function getFeeBlockStatus(studentId: string, asOfDate = todayInKarachi()): Promise<FeeBlockStatus> {
-  const supabase = createAdminClient();
-  const { data, error } = await supabase
+type DbClient = Awaited<ReturnType<typeof createClient>>;
+
+async function readUnpaidFees(supabase: DbClient, studentId: string) {
+  return supabase
     .from("fee_records")
     .select("id, due_date, status")
     .eq("student_id", studentId)
     .in("status", ["pending", "partial", "overdue"]);
+}
 
-  if (error) return { blocked: false, reason: null, overdueFeeIds: [] };
+/**
+ * A student is fee-blocked when an unpaid invoice is more than 5 days past its
+ * due date (today > due_date + 5). Blocking lifts automatically once paid.
+ */
+export async function getFeeBlockStatus(
+  studentId: string,
+  asOfDate = todayInKarachi(),
+  client?: DbClient,
+): Promise<FeeBlockStatus> {
+  let supabase = client ?? (await createClient());
+  let result = await readUnpaidFees(supabase, studentId);
+
+  // RLS should allow staff reads; fall back to the service role if it does not.
+  if (result.error) {
+    try {
+      supabase = createAdminClient() as unknown as DbClient;
+      result = await readUnpaidFees(supabase, studentId);
+    } catch {
+      // No service key configured — fail open so attendance is never blocked by
+      // an infrastructure problem.
+      return { blocked: false, reason: null, overdueFeeIds: [] };
+    }
+  }
+
+  if (result.error) return { blocked: false, reason: null, overdueFeeIds: [] };
 
   const overdueFeeIds: string[] = [];
-  for (const row of data ?? []) {
+  for (const row of result.data ?? []) {
     const r = row as { id: string; due_date: string; status: string };
-    const cutoff = addDays(String(r.due_date).slice(0, 10), 5); // blocked from 6th day after due date => today > due_date+5
+    const cutoff = addDays(String(r.due_date).slice(0, 10), 5);
     if (asOfDate > cutoff) overdueFeeIds.push(String(r.id));
   }
 

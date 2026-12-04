@@ -1,15 +1,30 @@
-import "dotenv/config";
+/**
+ * SELC WhatsApp worker (24/7 process, run under PM2).
+ *
+ * Responsibilities
+ *  - Keep a whatsapp-web.js session alive and publish QR/status to `settings`.
+ *  - Drain `whatsapp_jobs` with an 8-20s random gap, daily cap and retries.
+ *  - Pause sending while disconnected; resume automatically when reconnected.
+ *
+ * Usage
+ *   node worker/whatsapp-worker.mjs              # real session
+ *   node worker/whatsapp-worker.mjs --dry-run    # simulate sends (QA, no phone)
+ *   node worker/whatsapp-worker.mjs --once       # drain the queue then exit
+ */
+import { config } from "dotenv";
 import { setTimeout as delay } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
-import pkg from "whatsapp-web.js";
-import QRCode from "qrcode";
 
-const { Client, LocalAuth } = pkg;
+config({ path: ".env.local" });
+config();
+
+const DRY_RUN = process.argv.includes("--dry-run");
+const ONCE = process.argv.includes("--once");
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-  console.error("Missing SUPABASE_URL/NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
+  console.error("Missing NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY");
   process.exit(1);
 }
 
@@ -18,106 +33,152 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
 });
 
 const TZ = "Asia/Karachi";
-function todayInKarachi() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-}
-function randomDelayMs() { return 8000 + Math.floor(Math.random() * 12001); } // 8-20s
+const MIN_DELAY_MS = 8_000;
+const MAX_DELAY_MS = 20_000;
+const MAX_ATTEMPTS = 2;
+
+let client = null;
+let isReady = false;
+let isConnecting = false;
+let reconnectDelay = 5_000;
+
+const todayInKarachi = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+
+const randomDelayMs = () => MIN_DELAY_MS + Math.floor(Math.random() * (MAX_DELAY_MS - MIN_DELAY_MS + 1));
+
 async function setSetting(key, value) {
   await supabase.from("settings").upsert({ key, value }, { onConflict: "key" });
 }
+
 async function getSetting(key, fallback = null) {
   const { data } = await supabase.from("settings").select("value").eq("key", key).maybeSingle();
   return data?.value ?? fallback;
 }
 
-let client = null;
-let isReady = false;
-let isConnecting = false;
-let paused = false;
+async function heartbeat(extra = {}) {
+  await setSetting("whatsapp_worker_seen", new Date().toISOString());
+  if (Object.keys(extra).length > 0) {
+    for (const [key, value] of Object.entries(extra)) await setSetting(key, value);
+  }
+}
 
 async function initClient() {
-  if (isConnecting) return;
+  if (DRY_RUN || isConnecting) return;
   isConnecting = true;
   isReady = false;
-  await setSetting("whatsapp_status", "waiting_qr");
+  await heartbeat({ whatsapp_status: "waiting_qr" });
+
+  const { default: pkg } = await import("whatsapp-web.js");
+  const { Client, LocalAuth } = pkg;
+  const QRCode = (await import("qrcode")).default;
 
   client = new Client({
     authStrategy: new LocalAuth({ dataPath: process.env.WHATSAPP_SESSION_PATH || ".wwebjs_auth" }),
     puppeteer: {
       headless: true,
-      args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
+      args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
     },
   });
 
   client.on("qr", async (qr) => {
     try {
       const dataUrl = await QRCode.toDataURL(qr);
-      await setSetting("whatsapp_qr", dataUrl);
-      await setSetting("whatsapp_status", "waiting_qr");
-      console.log("[whatsapp] QR updated");
-    } catch (e) {
-      console.error("[whatsapp] QR error", e);
+      await heartbeat({ whatsapp_qr: dataUrl, whatsapp_status: "waiting_qr" });
+      console.log("[whatsapp] QR refreshed — scan from Linked Devices");
+    } catch (error) {
+      console.error("[whatsapp] QR error", error);
     }
   });
 
   client.on("ready", async () => {
     isReady = true;
-    paused = false;
-    await setSetting("whatsapp_status", "connected");
-    await setSetting("whatsapp_qr", null);
-    await setSetting("whatsapp_queue_paused", false);
+    reconnectDelay = 5_000;
+    await heartbeat({
+      whatsapp_status: "connected",
+      whatsapp_qr: null,
+      whatsapp_queue_paused: false,
+      whatsapp_last_error: null,
+    });
     console.log("[whatsapp] connected");
   });
 
   client.on("authenticated", () => console.log("[whatsapp] authenticated"));
-  client.on("auth_failure", async (m) => {
-    console.error("[whatsapp] auth_failure", m);
+
+  client.on("auth_failure", async (message) => {
+    console.error("[whatsapp] auth failure", message);
     isReady = false;
-    await setSetting("whatsapp_status", "disconnected");
+    await heartbeat({ whatsapp_status: "disconnected", whatsapp_queue_paused: true, whatsapp_last_error: String(message) });
   });
+
   client.on("disconnected", async (reason) => {
     console.error("[whatsapp] disconnected", reason);
     isReady = false;
-    paused = true;
-    await setSetting("whatsapp_status", "disconnected");
-    await setSetting("whatsapp_queue_paused", true);
+    await heartbeat({ whatsapp_status: "disconnected", whatsapp_queue_paused: true, whatsapp_last_error: String(reason) });
+    try { await client.destroy(); } catch {}
+    client = null;
   });
 
-  await client.initialize();
-  isConnecting = false;
+  try {
+    await client.initialize();
+  } catch (error) {
+    console.error("[whatsapp] initialize failed", error);
+    isReady = false;
+    await heartbeat({ whatsapp_status: "disconnected", whatsapp_last_error: String(error) });
+  } finally {
+    isConnecting = false;
+  }
 }
 
-async function getDailySentCount() {
+async function sentTodayCount() {
   const today = todayInKarachi();
-  const start = `${today}T00:00:00+05:00`;
-  const end = `${today}T23:59:59.999+05:00`;
-  const { count } = await supabase.from("reminder_log").select("id", { count: "exact", head: true }).eq("status", "sent").gte("sent_at", start).lte("sent_at", end);
+  const { count } = await supabase
+    .from("reminder_log")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "sent")
+    .gte("sent_at", `${today}T00:00:00+05:00`)
+    .lte("sent_at", `${today}T23:59:59.999+05:00`);
   return Number(count ?? 0);
 }
 
-async function processQueueOnce() {
-  if (!isReady || paused) return;
-  const dailyCap = Number(await getSetting("whatsapp_daily_cap", 800)) || 800;
-  const sentToday = await getDailySentCount();
-  if (sentToday >= dailyCap) {
-    console.log("[queue] daily cap reached");
-    return;
-  }
-
-  const { data: jobs } = await supabase
+async function nextJob() {
+  const { data } = await supabase
     .from("whatsapp_jobs")
     .select("id, reminder_log_id, recipient_number, message, attempts, max_attempts")
     .in("status", ["queued", "failed"])
-    .lt("attempts", 2)
+    .lt("attempts", MAX_ATTEMPTS)
+    .lte("scheduled_for", new Date().toISOString())
     .order("scheduled_for", { ascending: true })
     .limit(1);
+  return data?.[0] ?? null;
+}
 
-  const job = jobs?.[0];
-  if (!job) return;
+async function sendViaClient(number, message) {
+  if (DRY_RUN) {
+    console.log(`[dry-run] would send to ${number}: ${String(message).slice(0, 60)}...`);
+    return;
+  }
+  if (!client || !isReady) throw new Error("WhatsApp client is not ready");
+  await client.sendMessage(`${String(number).replace(/\D/g, "")}@c.us`, String(message));
+}
 
-  await supabase.from("whatsapp_jobs").update({ status: "sending", updated_at: new Date().toISOString() }).eq("id", job.id);
+async function processQueueOnce() {
+  if (!DRY_RUN && (!isReady || isConnecting)) return false;
+  if (!DRY_RUN && Boolean(await getSetting("whatsapp_queue_paused", false))) return false;
+
+  const cap = Number(await getSetting("whatsapp_daily_cap", 800)) || 800;
+  if ((await sentTodayCount()) >= cap) {
+    console.log("[queue] daily cap reached — waiting for tomorrow");
+    return false;
+  }
+
+  const job = await nextJob();
+  if (!job) return false;
+
+  await supabase.from("whatsapp_jobs").update({ status: "sending" }).eq("id", job.id);
+
   try {
-    // Final fee status re-check if linked to reminder
+    // Re-check the fee right before sending: never chase a paid student.
     if (job.reminder_log_id) {
       const { data: log } = await supabase.from("reminder_log").select("fee_id").eq("id", job.reminder_log_id).maybeSingle();
       if (log?.fee_id) {
@@ -125,58 +186,89 @@ async function processQueueOnce() {
         if (fee && !["pending", "partial", "overdue"].includes(String(fee.status))) {
           await supabase.from("whatsapp_jobs").update({ status: "failed", last_error: "Fee paid before send" }).eq("id", job.id);
           await supabase.from("reminder_log").update({ status: "skipped", error: "Fee paid before send" }).eq("id", job.reminder_log_id);
-          return;
+          console.log("[queue] skipped (fee already paid)");
+          return true;
         }
       }
     }
 
-    const chatId = `${String(job.recipient_number).replace(/\D/g, "")}@c.us`;
-    await client.sendMessage(chatId, String(job.message));
-    await supabase.from("whatsapp_jobs").update({ status: "sent", sent_at: new Date().toISOString(), last_error: null }).eq("id", job.id);
+    await sendViaClient(job.recipient_number, job.message);
+
+    const now = new Date().toISOString();
+    await supabase.from("whatsapp_jobs").update({ status: "sent", sent_at: now, last_error: null }).eq("id", job.id);
     if (job.reminder_log_id) {
-      await supabase.from("reminder_log").update({ status: "sent", sent_at: new Date().toISOString(), error: null }).eq("id", job.reminder_log_id);
+      await supabase.from("reminder_log").update({ status: "sent", sent_at: now, error: null }).eq("id", job.reminder_log_id);
     }
     console.log("[queue] sent", job.recipient_number);
-  } catch (e) {
+    return true;
+  } catch (error) {
     const attempts = Number(job.attempts ?? 0) + 1;
-    const failed = attempts >= Number(job.max_attempts ?? 2);
-    await supabase.from("whatsapp_jobs").update({
-      status: failed ? "failed" : "queued",
-      attempts,
-      last_error: e instanceof Error ? e.message : String(e),
-      scheduled_for: new Date(Date.now() + 60000).toISOString(),
-    }).eq("id", job.id);
-    if (failed && job.reminder_log_id) {
-      await supabase.from("reminder_log").update({ status: "failed", error: e instanceof Error ? e.message : String(e) }).eq("id", job.reminder_log_id);
+    const exhausted = attempts >= Number(job.max_attempts ?? MAX_ATTEMPTS);
+    const message = error instanceof Error ? error.message : String(error);
+    await supabase
+      .from("whatsapp_jobs")
+      .update({
+        status: exhausted ? "failed" : "queued",
+        attempts,
+        last_error: message,
+        scheduled_for: new Date(Date.now() + 60_000).toISOString(),
+      })
+      .eq("id", job.id);
+    if (exhausted && job.reminder_log_id) {
+      await supabase.from("reminder_log").update({ status: "failed", error: message }).eq("id", job.reminder_log_id);
     }
-    console.error("[queue] send failed", e);
+    console.error("[queue] send failed", message);
+    return true;
   }
+}
 
-  const ms = randomDelayMs();
-  console.log(`[queue] waiting ${ms}ms`);
-  await delay(ms);
+async function drainOnce() {
+  let processed = 0;
+  while (await processQueueOnce()) processed++;
+  return processed;
 }
 
 async function main() {
-  console.log("[worker] starting WhatsApp worker");
-  await initClient();
+  console.log(`[worker] starting${DRY_RUN ? " (dry-run)" : ""}${ONCE ? " (once)" : ""}`);
 
-  // Poll queue forever
-  while (true) {
+  if (ONCE) {
+    const processed = await drainOnce();
+    console.log(`[worker] processed ${processed} job(s)`);
+    return;
+  }
+
+  if (!DRY_RUN) await initClient();
+
+  for (;;) {
     try {
-      const desired = String(await getSetting("whatsapp_status", "disconnected"));
-      if (desired === "waiting_qr" && !isReady && !isConnecting) {
-        await initClient().catch((e) => console.error(e));
+      await heartbeat();
+
+      if (!DRY_RUN && !isReady && !isConnecting) {
+        const desired = String(await getSetting("whatsapp_status", "disconnected"));
+        if (desired !== "disconnected" || client) {
+          await initClient().catch((error) => console.error("[worker] reconnect failed", error));
+        }
+        await delay(reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 2, 60_000);
+        continue;
       }
-      await processQueueOnce();
-    } catch (e) {
-      console.error("[worker] loop error", e);
+
+      const processed = await processQueueOnce();
+      if (processed) {
+        const ms = randomDelayMs();
+        console.log(`[queue] throttle ${ms}ms`);
+        await delay(ms);
+      } else {
+        await delay(isReady || DRY_RUN ? 3_000 : 10_000);
+      }
+    } catch (error) {
+      console.error("[worker] loop error", error);
+      await delay(10_000);
     }
-    await delay(isReady ? 3000 : 10000);
   }
 }
 
-main().catch((e) => {
-  console.error(e);
+main().catch((error) => {
+  console.error("[worker] fatal", error);
   process.exit(1);
 });

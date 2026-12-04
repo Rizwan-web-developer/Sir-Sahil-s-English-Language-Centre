@@ -9,7 +9,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
-type Status = { status: string; qr?: string | null; message?: string };
+type Status = {
+  status: string;
+  qr?: string | null;
+  message?: string;
+  workerOnline?: boolean;
+  paused?: boolean;
+  lastError?: string | null;
+  queue?: { queued: number; sentToday: number; failed: number };
+};
 
 export function WhatsAppSettingsCard() {
   const [data, setData] = useState<Status>({ status: "disconnected" });
@@ -54,11 +62,22 @@ export function WhatsAppSettingsCard() {
         <CardDescription>Connect the owner&apos;s WhatsApp for fee reminders. Requires the WhatsApp worker process (PM2/VPS).</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-muted-foreground">Status:</span>
           <Badge variant={badgeVariant} className="capitalize">{status.replace("_", " ")}</Badge>
+          <Badge variant={data.workerOnline ? "outline" : "destructive"}>
+            Worker {data.workerOnline ? "online" : "offline"}
+          </Badge>
           <Button type="button" variant="ghost" size="sm" onClick={() => void load()}><RefreshCwIcon className="size-4" />Refresh</Button>
         </div>
+
+        {data.queue ? (
+          <p className="text-xs text-muted-foreground">
+            Queued: <strong>{data.queue.queued}</strong> · Sent today: <strong>{data.queue.sentToday}</strong> · Failed: <strong>{data.queue.failed}</strong>
+          </p>
+        ) : null}
+
+        {data.lastError ? <p className="text-xs text-destructive">Last error: {data.lastError}</p> : null}
 
         {data.qr ? (
           <div className="space-y-2">

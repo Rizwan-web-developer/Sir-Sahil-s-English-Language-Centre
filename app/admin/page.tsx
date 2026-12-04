@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  AlertTriangleIcon,
   ArrowRightIcon,
   BadgeCheckIcon,
   BellRingIcon,
@@ -24,6 +25,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 import { requireStaff } from "@/lib/auth/session";
 import { getAdminOverview } from "@/lib/data/dashboard";
+import { getSettings, settingString } from "@/lib/settings";
 import { formatDate, formatLongDate, formatPKR, formatTime } from "@/lib/format";
 import { dayLabel, t } from "@/lib/i18n";
 import { isoDayOfWeek } from "@/lib/format";
@@ -46,6 +48,8 @@ export default async function AdminDashboardPage() {
   const { profile } = await requireStaff();
   const overview = await getAdminOverview();
   const weekday = isoDayOfWeek(overview.today);
+  const settings = await getSettings();
+  const whatsappStatus = settingString(settings, "whatsapp_status", "disconnected");
 
   return (
     <div className="space-y-6">
@@ -76,6 +80,23 @@ export default async function AdminDashboardPage() {
       />
 
 
+
+      {whatsappStatus !== "connected" && (
+        <Card className="border-amber-500/40 bg-amber-500/10">
+          <CardContent className="flex flex-wrap items-start gap-3 text-sm">
+            <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">WhatsApp is not connected — fee reminders are paused.</p>
+              <p className="text-xs text-muted-foreground">
+                Connect the owner number in Settings and make sure the WhatsApp worker is running on the VPS.
+              </p>
+            </div>
+            <Link href="/admin/settings" className="text-xs font-medium underline underline-offset-2">
+              Open settings
+            </Link>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label={t.dashboard.activeStudents} value={overview.activeStudents} hint="Enrolled and active" icon={UsersIcon} />

@@ -87,34 +87,34 @@ alter table public.whatsapp_jobs enable row level security;
 drop policy if exists reminder_log_staff_select on public.reminder_log;
 create policy reminder_log_staff_select on public.reminder_log
   for select to authenticated
-  using (public.has_role(array['owner','reception']));
+  using (public.is_staff());
 
 drop policy if exists reminder_log_owner_write on public.reminder_log;
 create policy reminder_log_owner_write on public.reminder_log
   for all to authenticated
-  using (public.has_role(array['owner']))
-  with check (public.has_role(array['owner']));
+  using (public.is_owner())
+  with check (public.is_owner());
 
 drop policy if exists attendance_overrides_staff_select on public.attendance_overrides;
 create policy attendance_overrides_staff_select on public.attendance_overrides
   for select to authenticated
-  using (public.has_role(array['owner','reception']));
+  using (public.is_staff());
 
 drop policy if exists attendance_overrides_staff_insert on public.attendance_overrides;
 create policy attendance_overrides_staff_insert on public.attendance_overrides
   for insert to authenticated
-  with check (public.has_role(array['owner','reception']));
+  with check (public.is_staff());
 
 drop policy if exists whatsapp_jobs_owner_select on public.whatsapp_jobs;
 create policy whatsapp_jobs_owner_select on public.whatsapp_jobs
   for select to authenticated
-  using (public.has_role(array['owner','reception']));
+  using (public.is_staff());
 
 drop policy if exists whatsapp_jobs_owner_write on public.whatsapp_jobs;
 create policy whatsapp_jobs_owner_write on public.whatsapp_jobs
   for all to authenticated
-  using (public.has_role(array['owner']))
-  with check (public.has_role(array['owner']));
+  using (public.is_owner())
+  with check (public.is_owner());
 
 -- updated_at triggers
 do $$ begin

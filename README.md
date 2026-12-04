@@ -270,3 +270,46 @@ pm2 startup
 - After reminder: `due_date + 5 days`, unpaid only, re-checks status before send.
 - No duplicates: unique `reminder_log(fee_id,type,recipient_number)`.
 - Attendance lock: unpaid fee and `today > due_date + 5` blocks Present/Late unless admin override (logged).
+
+## Database setup, demo data and QA
+
+### 1. Apply migrations
+```bash
+node scripts/db-push.mjs
+```
+Uses `DATABASE_URL`. If your network is IPv4-only, use the Supabase pooler host
+(`aws-1-<region>.pooler.supabase.com:5432`, user `postgres.<project-ref>`).
+
+### 2. Create accounts and demo data (no API key needed)
+```bash
+npm run seed:db          # upsert
+npm run seed:db:reset    # wipe demo rows first
+```
+Creates:
+- Owner: `teacher@gmail.com` / `teacher@123` (teaching panel)
+- Reception: `owner@gmail.com` / `owner@123` (management panel)
+- Students: `SELC-0001` ... `SELC-0010` / `Student@12345` (login by code, numeric ID or phone)
+- 4 batches (3 weekday + 1 weekend) with schedules, full grammar curriculum
+  (4 levels x 2 modules x 5 topics x 1 assignment), 2 months of invoices with
+  paid/pending/overdue states, and today's attendance.
+
+### 3. Run the QA harness
+```bash
+npm run qa
+```
+Checks 27 invariants against the live database: migrations, accounts and bcrypt
+passwords, login resolution (code / numeric ID / phone), barcode codes, batch
+capacity and schedules, curriculum completeness, invoice generation and
+uniqueness, reminder timing (due-5 / due+5), duplicate protection, the
+attendance fee lock and its automatic lift on payment, duplicate attendance,
+the enrollment guard, RLS (reception blocked from course progress) and the
+WhatsApp queue.
+
+### 4. QA the WhatsApp queue without a phone
+```bash
+npm run qa:whatsapp
+```
+Runs the worker in `--dry-run --once` mode: it drains every queued
+`whatsapp_jobs` row, re-checks the fee status, and marks the reminder log
+sent/failed exactly like the real worker. It connects through the Supabase API,
+so `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` must be set.

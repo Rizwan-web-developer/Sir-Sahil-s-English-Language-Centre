@@ -4,16 +4,25 @@ import { createClient } from "@/lib/supabase/server";
 import { todayInKarachi, currentMonthStart } from "@/lib/format";
 
 type AnyRow = Record<string, unknown>;
+type DbClient = Awaited<ReturnType<typeof createClient>>;
 
 /**
- * Create the current month's invoice for every active student that does not
- * have one yet, and move pending invoices past their due date to overdue.
- *
- * Called from fees screens and cron. Safe to re-run (idempotent) due to unique
- * (student_id, period_month). Uses per-student fee_due_day (1-28), default 10.
+ * Monthly generation is expensive (scans every active student), so results are
+ * memoised briefly. Cron still runs it on the 1st; screens only pay the cost
+ * once a minute at most.
  */
-export async function ensureMonthlyDues(options: { periodMonth?: string; studentId?: string } = {}) {
-  const supabase = await createClient();
+const DUES_TTL_MS = 60_000;
+const duesCache = new Map<string, number>();
+
+export type EnsureDuesOptions = {
+  periodMonth?: string;
+  studentId?: string;
+  /** Pass the service-role client from cron so RLS does not block the run. */
+  client?: DbClient;
+};
+
+async function ensureMonthlyDuesUncached(options: EnsureDuesOptions = {}) {
+  const supabase = options.client ?? (await createClient());
   const periodMonth = (options.periodMonth ?? currentMonthStart()).slice(0, 7) + "-01";
   const today = todayInKarachi();
 
@@ -80,6 +89,23 @@ export async function ensureMonthlyDues(options: { periodMonth?: string; student
   return { created: rows.length, updated: overdueIds.length };
 }
 
+/**
+ * Create the current month's invoice for every active student that does not
+ * have one yet, and move pending invoices past their due date to overdue.
+ *
+ * Safe to re-run (idempotent) due to unique (student_id, period_month).
+ * Uses per-student fee_due_day (1-28), default 10.
+ */
+export async function ensureMonthlyDues(options: EnsureDuesOptions = {}) {
+  const periodMonth = (options.periodMonth ?? currentMonthStart()).slice(0, 7) + "-01";
+  const key = `${periodMonth}:${options.studentId ?? "*"}:${options.client ? "admin" : "user"}`;
+  const now = Date.now();
+  if ((duesCache.get(key) ?? 0) > now) return { created: 0, updated: 0 };
+  const result = await ensureMonthlyDuesUncached({ ...options, periodMonth });
+  duesCache.set(key, now + DUES_TTL_MS);
+  return result;
+}
+
 export async function getFeeDashboard() {
   // Auto-generate this month's dues before reading the dashboard.
   await ensureMonthlyDues();
@@ -142,7 +168,11 @@ export async function getStudentsForCollection(q: string) {
 }
 
 export async function getFeeRecords(filters: { month?: string; status?: string; batch?: string } = {}) {
-  await ensureMonthlyDues(filters.month ? { periodMonth: `${filters.month}-01` } : undefined);
+  const currentMonth = currentMonthStart().slice(0, 7);
+  // Only generate for the current month; historical months are read-only.
+  await ensureMonthlyDues(
+    filters.month && filters.month !== currentMonth ? { periodMonth: `${filters.month}-01` } : undefined,
+  );
   const supabase = await createClient();
   let q = supabase
     .from("fee_records")

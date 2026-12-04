@@ -63,8 +63,7 @@ function isUnpaid(status: string) {
   return ["pending", "partial", "overdue"].includes(status);
 }
 
-export async function runDailyFeeReminders() {
-  const supabase = createAdminClient();
+export async function runDailyFeeReminders(supabase = createAdminClient()) {
   const today = todayInKarachi();
 
   const { data: feeRows, error: feeErr } = await supabase

@@ -11,6 +11,10 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "seed": "tsx scripts/seed.ts",
     "seed:reset": "tsx scripts/seed.ts --reset",
+    "seed:db": "node scripts/seed-db.mjs",
+    "seed:db:reset": "node scripts/seed-db.mjs --reset",
+    "qa": "node --import tsx scripts/qa.mjs",
+    "qa:whatsapp": "node worker/whatsapp-worker.mjs --dry-run --once",
     "worker:whatsapp": "node worker/whatsapp-worker.mjs",
     "pm2:start": "pm2 start ecosystem.config.cjs",
     "pm2:stop": "pm2 stop ecosystem.config.cjs"
