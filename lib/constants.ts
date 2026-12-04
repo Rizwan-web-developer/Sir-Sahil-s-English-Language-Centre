@@ -23,9 +23,12 @@ export const ROLE_HOME: Record<UserRole, string> = {
   student: "/portal",
 };
 
-/** Prefixes each role is allowed to open. Used by proxy + layouts. */
+/**
+ * Prefixes each role is allowed to open. Used by proxy + layouts.
+ * The owner has full access, so he can open the management panel too.
+ */
 export const AREA_ROLES: Record<string, UserRole[]> = {
-  "/admin": ["reception"],
+  "/admin": ["owner", "reception"],
   "/owner": ["owner"],
   "/portal": ["student"],
 };

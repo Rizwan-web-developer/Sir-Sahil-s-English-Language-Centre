@@ -44,5 +44,7 @@ next-env.d.ts
 # QA artifacts
 qa-screens/
 qa.log
+qa-ui.log
+test.log
 seed.log
 build.log

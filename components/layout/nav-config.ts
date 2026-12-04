@@ -14,6 +14,7 @@ import {
   Megaphone,
   Receipt,
   ScanLine,
+  ScrollText,
   Settings,
   UserRound,
   Users,
@@ -43,7 +44,7 @@ export interface NavGroup {
 export type StaffArea = "admin" | "owner";
 
 /** Navigation for the Teacher panel and Management panel. */
-export function getStaffNav(_role: UserRole, area: StaffArea): NavGroup[] {
+export function getStaffNav(role: UserRole, area: StaffArea): NavGroup[] {
   if (area === "owner") {
     return [
       {
@@ -59,12 +60,17 @@ export function getStaffNav(_role: UserRole, area: StaffArea): NavGroup[] {
       },
       {
         label: t.nav.systemGroup,
-        items: [{ label: t.nav.account, href: "/owner/account", icon: UserRound }],
+        items: [
+          { label: t.nav.account, href: "/owner/account", icon: UserRound },
+          { label: "Audit log", href: "/admin/audit-log", icon: ScrollText },
+          // The owner has full access, so he can step into the management panel.
+          { label: t.common.goToAdmin, href: "/admin", icon: Settings, exact: true },
+        ],
       },
     ];
   }
 
-  return [
+  const groups: NavGroup[] = [
     {
       items: [
         { label: "Dashboard", href: "/admin", icon: LayoutDashboard, exact: true },
@@ -82,6 +88,18 @@ export function getStaffNav(_role: UserRole, area: StaffArea): NavGroup[] {
       items: [{ label: t.nav.settings, href: "/admin/settings", icon: Settings }],
     },
   ];
+
+  // Audit log and the way back to the teaching panel are owner-only.
+  if (role === "owner") {
+    groups.push({
+      items: [
+        { label: "Audit log", href: "/admin/audit-log", icon: ScrollText },
+        { label: t.common.goToOwner, href: "/owner", icon: GraduationCap, exact: true },
+      ],
+    });
+  }
+
+  return groups;
 }
 
 export const portalTabs: NavItem[] = [

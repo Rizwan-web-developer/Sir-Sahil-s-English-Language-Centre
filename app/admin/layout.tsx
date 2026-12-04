@@ -4,7 +4,7 @@ import { StaffShell } from "@/components/layout/app-shell";
 import { requireStaff } from "@/lib/auth/session";
 
 /**
- * Management panel - reception/management only.
+ * Management panel - reception, plus the owner who has full access.
  */
 export default async function AdminLayout({
   children,

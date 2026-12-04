@@ -13,7 +13,7 @@ const PUBLIC_PATHS = ["/login", "/auth", "/verify"];
 const SELF_AUTH_PATHS = ["/api/cron", "/api/whatsapp"];
 
 const AREA_RULES: Array<{ prefix: string; roles: UserRole[] }> = [
-  { prefix: "/admin", roles: ["reception"] },
+  { prefix: "/admin", roles: ["owner", "reception"] },
   { prefix: "/owner", roles: ["owner"] },
   { prefix: "/portal", roles: ["student"] },
 ];

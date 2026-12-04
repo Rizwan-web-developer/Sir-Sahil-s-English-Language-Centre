@@ -99,7 +99,8 @@ async function ensureAuthUser({ email, password, fullName, role, phone = "" }) {
         email_change_token_current, phone_change, phone_change_token, reauthentication_token,
         raw_app_meta_data, raw_user_meta_data, created_at, updated_at, is_sso_user, is_anonymous)
      values
-       (null, gen_random_uuid(), 'authenticated', 'authenticated', $1, crypt($2, gen_salt('bf', 10)), now(),
+       ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', $1,
+        crypt($2, gen_salt('bf', 10)), now(),
         '', '', '', '', '', '', '', '',
         jsonb_build_object('provider','email','providers',jsonb_build_array('email'),'role',$3::text),
         jsonb_build_object('full_name',$4::text,'phone',$5::text), now(), now(), false, false)

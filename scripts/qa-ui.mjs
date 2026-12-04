@@ -49,7 +49,6 @@ const ERROR_MARKERS = [
 const ROLE_ROUTES = {
   owner: [
     "/owner",
-    "/owner/teach",
     "/owner/teaching",
     "/owner/curriculum",
     "/owner/assignments",
@@ -64,6 +63,7 @@ const ROLE_ROUTES = {
     "/admin/attendance/scan",
     "/admin/reports",
     "/admin/settings",
+    "/admin/audit-log",
   ],
   reception: [
     "/admin",
@@ -81,7 +81,6 @@ const ROLE_ROUTES = {
     "/admin/settings",
     "/admin/courses",
     "/admin/announcements",
-    "/admin/audit-log",
   ],
   student: [
     "/portal",
@@ -212,6 +211,11 @@ async function visit(page, role, route) {
     record(role, route, false, "redirected to /login (session lost)");
     return;
   }
+  if (finalPath !== route) {
+    // A silent redirect hides broken access rules, so treat it as a failure.
+    record(role, route, false, `redirected to ${finalPath}`);
+    return;
+  }
   const marker = ERROR_MARKERS.find((m) => body.includes(m));
   if (marker) {
     record(role, route, false, `page shows "${marker}"`);
@@ -288,7 +292,13 @@ async function main() {
       }
 
       // Cross-role access control
-      if (role === "reception") await expectRedirect(page, "/owner", "/admin", "reception must not open teaching panel");
+      if (role === "owner") {
+        await expectRedirect(page, "/owner/teach", "/owner/teaching", "legacy teaching alias");
+      }
+      if (role === "reception") {
+        await expectRedirect(page, "/owner", "/admin", "reception must not open teaching panel");
+        await expectRedirect(page, "/admin/audit-log", "/admin", "reception must not read the audit log");
+      }
       if (role === "student") {
         await expectRedirect(page, "/admin", "/portal", "student must not open admin");
         await expectRedirect(page, "/owner", "/portal", "student must not open owner panel");

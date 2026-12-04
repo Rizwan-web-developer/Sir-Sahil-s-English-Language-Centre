@@ -66,8 +66,9 @@ export async function requireRole(allowed: UserRole[]): Promise<SessionContext> 
   return session;
 }
 
+/** Staff = the owner (full access) and reception. */
 export async function requireStaff(): Promise<SessionContext> {
-  return requireRole(["reception"]);
+  return requireRole(["owner", "reception"]);
 }
 
 export async function requireOwner(): Promise<SessionContext> {
