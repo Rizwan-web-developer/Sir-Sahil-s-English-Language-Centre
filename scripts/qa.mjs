@@ -161,9 +161,13 @@ async function main() {
   });
 
   await check("login by numeric student id", async () => {
-    const r = (await q("select public.resolve_login_email('3') as email")).rows[0];
-    assert(r.email === "selc-0003@selc.local", `got ${r.email}`);
-    return r.email;
+    const student = (await q(
+      "select student_code, student_number from public.students order by student_code limit 1",
+    )).rows[0];
+    assert(student, "no students");
+    const r = (await q("select public.resolve_login_email($1) as email", [String(student.student_number)])).rows[0];
+    assert(r.email === `${student.student_code.toLowerCase()}@selc.local`, `got ${r.email}`);
+    return `${student.student_number} -> ${r.email}`;
   });
 
   // --------------------------------------------------------------- barcodes

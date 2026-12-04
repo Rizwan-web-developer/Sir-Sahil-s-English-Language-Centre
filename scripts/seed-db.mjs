@@ -312,6 +312,16 @@ async function seedStudents(batchIds, levelIds) {
       [studentId, STUDENT_PASSWORD],
     );
 
+    // Keep the numeric ID aligned with the printed code (SELC-0007 -> 7) so the
+    // ID-card barcode, the portal login and the human-readable code agree.
+    const numericId = Number(s.code.replace(/\D/g, ""));
+    await q(
+      `update public.students s set student_number = $2
+        where s.id = $1
+          and not exists (select 1 from public.students o where o.student_number = $2 and o.id <> s.id)`,
+      [studentId, numericId],
+    );
+
     const batchId = batchIds[s.batch % batchIds.length];
     await q(
       `insert into public.batch_students (batch_id, student_id, active) values ($1,$2,true)
@@ -328,6 +338,7 @@ async function seedStudents(batchIds, levelIds) {
 
   const maxNumber = await q("select coalesce(max(student_number), 0)::bigint as n from public.students");
   await q("select public.seed_set_student_code_seq($1)", [Number(maxNumber.rows[0].n)]);
+  await q("select setval('public.student_number_seq', greatest($1, 1))", [Number(maxNumber.rows[0].n)]);
   console.log(`  students: ${ids.length}`);
   return ids;
 }
