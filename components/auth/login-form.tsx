@@ -81,7 +81,7 @@ export function LoginForm() {
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
-              placeholder={isAdmin ? "owner@gmail.com" : "SELC-0001 or 03001234567"}
+              placeholder={isAdmin ? "you@example.com" : "SELC-0001 or 03001234567"}
               className="h-10 pl-9"
               {...form.register("identifier")}
             />
