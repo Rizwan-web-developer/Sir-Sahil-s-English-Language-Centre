@@ -108,13 +108,19 @@ async function initClient() {
   client.on("auth_failure", async (message) => {
     console.error("[whatsapp] auth failure", message);
     isReady = false;
-    await heartbeat({ whatsapp_status: "disconnected", whatsapp_queue_paused: true, whatsapp_last_error: String(message) });
+    // Keep reconnecting (do NOT set "disconnected" - that is the manual-off
+    // signal). The session may need a fresh QR after an auth failure.
+    await heartbeat({ whatsapp_status: "waiting_qr", whatsapp_queue_paused: true, whatsapp_last_error: String(message) });
+    try { await client.destroy(); } catch {}
+    client = null;
   });
 
   client.on("disconnected", async (reason) => {
     console.error("[whatsapp] disconnected", reason);
     isReady = false;
-    await heartbeat({ whatsapp_status: "disconnected", whatsapp_queue_paused: true, whatsapp_last_error: String(reason) });
+    // Unexpected disconnect: auto-reconnect. Only the Disconnect button sets the
+    // "disconnected" status, which the main loop treats as a manual stop.
+    await heartbeat({ whatsapp_status: "reconnecting", whatsapp_queue_paused: true, whatsapp_last_error: String(reason) });
     try { await client.destroy(); } catch {}
     client = null;
   });
@@ -124,7 +130,7 @@ async function initClient() {
   } catch (error) {
     console.error("[whatsapp] initialize failed", error);
     isReady = false;
-    await heartbeat({ whatsapp_status: "disconnected", whatsapp_last_error: String(error) });
+    await heartbeat({ whatsapp_status: "reconnecting", whatsapp_queue_paused: true, whatsapp_last_error: String(error) });
   } finally {
     isConnecting = false;
   }
@@ -277,6 +283,7 @@ async function main() {
       if (!DRY_RUN && !isReady && !isConnecting) {
         const desired = String(await getSetting("whatsapp_status", "disconnected"));
         if (desired !== "disconnected" || client) {
+          console.log(`[worker] reconnecting (status=${desired})...`);
           await initClient().catch((error) => console.error("[worker] reconnect failed", error));
         }
         await delay(reconnectDelay);

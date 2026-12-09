@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { authorizeApi } from "@/lib/auth/session";
+import { authorizeApi, canManageWhatsApp, WHATSAPP_MANAGER_EMAIL } from "@/lib/auth/session";
 import { getSettingsFresh } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -58,7 +58,7 @@ export async function GET() {
     workerOnline,
     seenAt,
     queue,
-    canManage: auth.session.profile.role === "owner",
+    canManage: canManageWhatsApp(auth.session.email),
     message: workerOnline ? undefined : "WhatsApp worker is not running. Start it on the VPS: pm2 start ecosystem.config.cjs",
   });
 }

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 
-import { authorizeApi } from "@/lib/auth/session";
+import { authorizeApi, canManageWhatsApp, WHATSAPP_MANAGER_EMAIL } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { invalidateSettingsCache } from "@/lib/settings";
 
 export async function POST() {
-  const auth = await authorizeApi(["owner"]);
+  const auth = await authorizeApi(["owner", "reception"]);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }

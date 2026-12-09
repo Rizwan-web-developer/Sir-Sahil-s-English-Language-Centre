@@ -85,6 +85,13 @@ const ROLE_LABEL: Record<UserRole, string> = {
   student: "students",
 };
 
+// WhatsApp connect/disconnect is restricted to this specific account (per ops).
+export const WHATSAPP_MANAGER_EMAIL = "owner@gmail.com";
+
+export function canManageWhatsApp(email: string | null | undefined): boolean {
+  return (email ?? "").trim().toLowerCase() === WHATSAPP_MANAGER_EMAIL;
+}
+
 export type ApiAuthorization =
   | { ok: true; session: SessionContext }
   | { ok: false; status: 401 | 403; error: string };

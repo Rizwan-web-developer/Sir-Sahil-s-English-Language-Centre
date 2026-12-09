@@ -1,14 +1,17 @@
 import { NextResponse } from "next/server";
 
-import { authorizeApi } from "@/lib/auth/session";
+import { authorizeApi, canManageWhatsApp, WHATSAPP_MANAGER_EMAIL } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizePakistaniNumber } from "@/lib/whatsapp/number";
 import { sendWhatsApp } from "@/lib/whatsapp/send";
 
 export async function POST(req: Request) {
-  const auth = await authorizeApi(["owner"]);
+  const auth = await authorizeApi(["owner", "reception"]);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  if (!canManageWhatsApp(auth.session.email)) {
+    return NextResponse.json({ error: `Only  can connect or disconnect WhatsApp.` }, { status: 403 });
   }
 
   const body = await req.json().catch(() => ({}));

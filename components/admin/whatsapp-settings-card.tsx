@@ -21,11 +21,12 @@ type Status = {
 };
 
 type Props = {
-  /** Only the owner may start/stop the WhatsApp session or send tests. */
+  /** Only this specific owner account may start/stop the WhatsApp session or send tests. */
   canManage?: boolean;
+  managerEmail?: string;
 };
 
-export function WhatsAppSettingsCard({ canManage = false }: Props) {
+export function WhatsAppSettingsCard({ canManage = false, managerEmail = "owner@gmail.com" }: Props) {
   const [data, setData] = useState<Status>({ status: "disconnected" });
   const [testNumber, setTestNumber] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -53,7 +54,7 @@ export function WhatsAppSettingsCard({ canManage = false }: Props) {
 
   function action(path: string, body?: unknown) {
     if (!canManage) {
-      toast.error("Only the owner can change the WhatsApp connection.");
+      toast.error(`Only ${managerEmail} can change the WhatsApp connection.`);
       return;
     }
     startTransition(async () => {
@@ -98,7 +99,7 @@ export function WhatsAppSettingsCard({ canManage = false }: Props) {
         {!canManage ? (
           <div className="flex items-start gap-2 rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
             <ShieldAlertIcon className="mt-0.5 size-4 shrink-0" />
-            <span>Only the owner can connect or disconnect WhatsApp. You can see the live status here.</span>
+            <span>Only <strong>{managerEmail}</strong> can connect or disconnect WhatsApp. You can see the live status here.</span>
           </div>
         ) : null}
 
