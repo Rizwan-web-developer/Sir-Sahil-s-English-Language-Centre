@@ -33,7 +33,9 @@ export async function GET(req: Request, { params }: Ctx) {
     if (!student || String(row.student_id) !== student.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-  } else if (role !== "owner" && role !== "reception") {
+  } else if (role !== "owner") {
+    // Reception is hard-blocked from assignment submissions per the product
+    // brief; this route bypasses RLS via the service role, so enforce it here.
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

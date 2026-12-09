@@ -1,5 +1,6 @@
 import "server-only";
 
+import { todayInKarachi } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
 export async function getReportsOverview() {
@@ -21,7 +22,7 @@ export async function getReportsOverview() {
   const outstanding = feeRows
     .filter((r) => ["pending", "partial", "overdue"].includes(String(r.status)))
     .reduce((s, r) => s + Math.max(0, Number(r.amount_due) - Number(r.discount) - Number(r.amount_paid)), 0);
-  const defaulters = feeRows.filter((r) => String(r.status) === "overdue" || (["pending", "partial"].includes(String(r.status)) && String(r.due_date) < new Date().toISOString().slice(0, 10)));
+  const defaulters = feeRows.filter((r) => String(r.status) === "overdue" || (["pending", "partial"].includes(String(r.status)) && String(r.due_date) < todayInKarachi()));
 
   return {
     incomeTotal,

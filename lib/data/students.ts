@@ -89,22 +89,20 @@ export async function getStudentsList(
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
   const q = (filters.q ?? "").trim();
+  const exactId = q ? await findStudentByExactId(supabase, q) : null;
 
   let query = supabase
     .from("students")
     .select("*", { count: "exact" })
     .eq("is_archived", false)
-    .order("created_at", { ascending: false })
-    .range(from, to);
+    .order("created_at", { ascending: false });
 
-  let exactId: string | null = null;
-  if (q) {
-    exactId = await findStudentByExactId(supabase, q);
-    if (exactId) {
-      // Typing a Student ID returns exactly that student — not every record
-      // whose phone number happens to contain the same digits.
-      query = query.eq("id", exactId);
-    } else {
+  if (exactId) {
+    // Typing a Student ID returns exactly that student — not every record
+    // whose phone number happens to contain the same digits.
+    query = query.eq("id", exactId);
+  } else {
+    if (q) {
       // Fuzzy search: every word must match at least one field, so
       // "abdul latif" matches the guardian name and "rizwan 3492" the phone.
       const terms = q.split(" ").map(sanitizeSearchTerm).filter(Boolean).slice(0, 4);
@@ -121,14 +119,28 @@ export async function getStudentsList(
         query = query.or(parts.join(","));
       }
     }
-  }
-  // An exact ID/code hit ignores status and batch filters so a leftover filter
-  // can never hide the student reception just typed in.
-  if (!exactId && filters.status && filters.status !== "all") {
-    query = query.eq("status", filters.status);
+
+    // These filters must be applied in SQL, before pagination, otherwise the
+    // page can be short/empty and `total` is wrong.
+    if (filters.status && filters.status !== "all") {
+      query = query.eq("status", filters.status);
+    }
+
+    if (filters.batch && filters.batch !== "all") {
+      const { data: batchRows } = await supabase
+        .from("batch_students")
+        .select("student_id")
+        .eq("batch_id", filters.batch)
+        .eq("active", true);
+      const batchStudentIds = Array.from(new Set((batchRows ?? []).map((row) => String((row as { student_id: string }).student_id))));
+      if (batchStudentIds.length === 0) {
+        return { rows: [], total: 0, page, pageSize };
+      }
+      query = query.in("id", batchStudentIds);
+    }
   }
 
-  const { data, count, error } = await query;
+  const { data, count, error } = await query.range(from, to);
   if (error) throw error;
   const students = (data ?? []) as Student[];
   const ids = students.map((s) => s.id);
@@ -182,7 +194,7 @@ export async function getStudentsList(
     feeByStudent.set(studentId, status === "pending" || status === "partial" || status === "paid" || status === "overdue" || status === "waived" ? status : "none");
   }
 
-  let rows = students.map((student) => {
+  const rows = students.map((student) => {
     const att = attendanceByStudent.get(student.id);
     return {
       ...student,
@@ -191,10 +203,6 @@ export async function getStudentsList(
       feeStatus: feeByStudent.get(student.id) ?? "none",
     };
   });
-
-  if (!exactId && filters.batch && filters.batch !== "all") {
-    rows = rows.filter((r) => r.batches.some((b) => b.id === filters.batch));
-  }
 
   return { rows, total: count ?? 0, page, pageSize };
 }

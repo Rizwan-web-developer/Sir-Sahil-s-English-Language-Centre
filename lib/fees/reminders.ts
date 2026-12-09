@@ -17,8 +17,6 @@ type FeeRow = {
 type StudentRow = {
   id: string;
   full_name: string;
-  student_whatsapp: string | null;
-  guardian_whatsapp: string | null;
   whatsapp: string | null;
   parent_phone: string | null;
   phone: string | null;
@@ -76,7 +74,7 @@ export async function runDailyFeeReminders(supabase = createAdminClient()) {
   if (studentIds.length === 0) return { queued: 0, sent: 0, skipped: 0, failed: 0 };
 
   const [{ data: studentRows }, { data: settingRows }] = await Promise.all([
-    supabase.from("students").select("id, full_name, student_whatsapp, guardian_whatsapp, whatsapp, parent_phone, phone, status, is_archived").in("id", studentIds),
+    supabase.from("students").select("id, full_name, whatsapp, parent_phone, phone, status, is_archived").in("id", studentIds),
     supabase.from("settings").select("key, value").in("key", ["institute_name", "whatsapp_daily_cap"]),
   ]);
 
@@ -117,8 +115,8 @@ export async function runDailyFeeReminders(supabase = createAdminClient()) {
     if (!fresh || !isUnpaid(String(fresh.status))) { skipped++; continue; }
 
     const recipients: Array<{ number: string; role: "student" | "guardian" }> = [];
-    const studentNum = normalizePakistaniNumber(student.student_whatsapp ?? student.whatsapp ?? student.phone);
-    const guardianNum = normalizePakistaniNumber(student.guardian_whatsapp ?? student.parent_phone);
+    const studentNum = normalizePakistaniNumber(student.whatsapp ?? student.phone);
+    const guardianNum = normalizePakistaniNumber(student.parent_phone);
     if (studentNum) recipients.push({ number: studentNum, role: "student" });
     if (guardianNum && guardianNum !== studentNum) recipients.push({ number: guardianNum, role: "guardian" });
 
