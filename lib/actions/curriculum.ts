@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { requireOwner, requireRole } from "@/lib/auth/session";
+import { todayInKarachi } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
 type Result<T = undefined> = { ok: true; data: T; message?: string } | { ok: false; error: string };
@@ -121,7 +122,7 @@ export async function skipTopicAction(args: {
     batch_id: args.batch_id,
     session_type: args.session_type,
     topic_id: args.topic_id,
-    completed_on: new Date().toISOString().slice(0, 10),
+    completed_on: todayInKarachi(),
     skipped: true,
     skip_reason: args.reason || "Skipped",
   }, { onConflict: "batch_id,topic_id" });

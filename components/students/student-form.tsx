@@ -9,6 +9,7 @@ import { toast } from "sonner";
 
 import { createStudentAction, updateStudentAction } from "@/lib/actions/students";
 import { studentFormSchema, type StudentFormInput, type StudentFormValues } from "@/lib/validation/students";
+import { todayInKarachi } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import { StudentIdCard } from "@/components/students/id-card";
 import { StudentQr } from "@/components/students/student-qr";
@@ -53,7 +54,7 @@ export function StudentForm({ batches, initial, mode = "create", instituteName, 
       photo_url: initial?.photo_url ?? "",
       whatsapp_number: initial?.whatsapp_number ?? "+92",
       guardian_whatsapp: initial?.guardian_whatsapp ?? "+92",
-      admission_date: initial?.admission_date ?? new Date().toISOString().slice(0, 10),
+      admission_date: initial?.admission_date ?? todayInKarachi(),
       batch_ids: initial?.batch_ids ?? [],
       monthly_fee: initial?.monthly_fee ?? 0,
       admission_fee: initial?.admission_fee ?? 0,

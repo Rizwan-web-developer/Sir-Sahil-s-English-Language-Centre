@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatPKR } from "@/lib/format";
+import { formatPKR, todayInKarachi } from "@/lib/format";
 
 type FeeRecordRow = Record<string, unknown>;
 type Props = {
@@ -26,7 +26,7 @@ export function CollectFeeForm({ student, records }: Props) {
   const [selected, setSelected] = useState<string[]>(records.map((r) => String(r.id)));
   const [amount, setAmount] = useState<string>("");
   const [method, setMethod] = useState<string>("cash");
-  const [paidOn, setPaidOn] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [paidOn, setPaidOn] = useState<string>(todayInKarachi());
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
   const [receipt, setReceipt] = useState<string | null>(null);

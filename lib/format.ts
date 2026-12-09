@@ -107,11 +107,20 @@ export function currentMonthStart(): string {
   return `${todayInKarachi().slice(0, 7)}-01`;
 }
 
-/** ISO weekday: Monday = 1 … Sunday = 7. */
+/** ISO weekday: Monday = 1 … Sunday = 7, using the Pakistan calendar day. */
 export function isoDayOfWeek(date: string | Date = new Date()): number {
-  const parsed = toDate(date);
-  const day = parsed.getUTCDay(); // 0 = Sunday
-  return ((day + 6) % 7) + 1;
+  const ymd =
+    typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)
+      ? date
+      : new Intl.DateTimeFormat("en-CA", {
+          timeZone: DATE_TIME_ZONE,
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(date instanceof Date ? date : new Date(date));
+  const [year, month, day] = ymd.split("-").map(Number);
+  const jsDay = new Date(Date.UTC(year, month - 1, day)).getUTCDay(); // 0 = Sunday
+  return ((jsDay + 6) % 7) + 1;
 }
 
 export function greetingForNow(): string {

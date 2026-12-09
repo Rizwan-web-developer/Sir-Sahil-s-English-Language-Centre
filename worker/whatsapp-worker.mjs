@@ -145,7 +145,7 @@ async function nextJob() {
   const { data } = await supabase
     .from("whatsapp_jobs")
     .select("id, reminder_log_id, recipient_number, message, attempts, max_attempts")
-    .in("status", ["queued", "failed"])
+    .eq("status", "queued")
     .lt("attempts", MAX_ATTEMPTS)
     .lte("scheduled_for", new Date().toISOString())
     .order("scheduled_for", { ascending: true })
@@ -184,7 +184,9 @@ async function processQueueOnce() {
       if (log?.fee_id) {
         const { data: fee } = await supabase.from("fee_records").select("status").eq("id", log.fee_id).maybeSingle();
         if (fee && !["pending", "partial", "overdue"].includes(String(fee.status))) {
-          await supabase.from("whatsapp_jobs").update({ status: "failed", last_error: "Fee paid before send" }).eq("id", job.id);
+          // Terminal state: `queued` is the only status nextJob() picks up, so
+          // this job is never reprocessed (previously it was re-read forever).
+          await supabase.from("whatsapp_jobs").update({ status: "paused", last_error: "Fee paid before send" }).eq("id", job.id);
           await supabase.from("reminder_log").update({ status: "skipped", error: "Fee paid before send" }).eq("id", job.reminder_log_id);
           console.log("[queue] skipped (fee already paid)");
           return true;
@@ -228,8 +230,24 @@ async function drainOnce() {
   return processed;
 }
 
+/**
+ * A crash or PM2 restart while a job was marked `sending` used to leave it stuck
+ * forever (nextJob only looks at `queued`). Requeue anything abandoned.
+ */
+async function recoverStaleJobs() {
+  const cutoff = new Date(Date.now() - 5 * 60_000).toISOString();
+  const { data } = await supabase
+    .from("whatsapp_jobs")
+    .update({ status: "queued", last_error: "Worker restarted mid-send" })
+    .eq("status", "sending")
+    .lt("updated_at", cutoff)
+    .select("id");
+  if (data?.length) console.log(`[queue] recovered ${data.length} stale job(s)`);
+}
+
 async function main() {
   console.log(`[worker] starting${DRY_RUN ? " (dry-run)" : ""}${ONCE ? " (once)" : ""}`);
+  await recoverStaleJobs().catch((error) => console.error("[worker] recover failed", error));
 
   if (ONCE) {
     const processed = await drainOnce();

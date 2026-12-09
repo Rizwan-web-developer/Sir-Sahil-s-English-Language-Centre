@@ -304,6 +304,7 @@ export async function quickAttendanceAction(args: {
 
   let placement = args.batch_id ? enrollments.find((e) => e.batch_id === args.batch_id) ?? null : null;
   let sessionType: SessionType = args.session_type ?? "grammar";
+  let chosenSchedule: Record<string, unknown> | null = null;
 
   if (!placement) {
     const weekday = isoDayOfWeek(date);
@@ -322,13 +323,17 @@ export async function quickAttendanceAction(args: {
     });
     const upcoming = schedules.find((s) => String(s.start_time).slice(0, 5) > now);
     const chosen = current ?? upcoming ?? schedules[0] ?? null;
+    chosenSchedule = chosen;
 
     placement =
       (chosen ? enrollments.find((e) => e.batch_id === String(chosen.batch_id)) : null) ??
       enrollments[0];
-    if (!args.session_type) {
-      sessionType = "grammar";
-    }
+  }
+
+  // Record the session the timetable actually points at. Hard-coding "grammar"
+  // filed every scan taken during a Conversation session under Grammar.
+  if (!args.session_type && chosenSchedule) {
+    sessionType = String(chosenSchedule.session_type) === "conversation" ? "conversation" : "grammar";
   }
 
   // Duplicate check - scanning twice should never throw.
@@ -571,6 +576,25 @@ export async function finalizeAttendanceAction(args: {
     .eq("active", true);
   const ids = (enrollments ?? []).map((r) => String((r as Record<string, unknown>).student_id));
 
+  // Only currently-active students can be finalised as absent. Left, frozen
+  // and archived students used to be marked absent on every session.
+  let targetIds = ids;
+  if (ids.length > 0) {
+    const { data: studentRows } = await supabase
+      .from("students")
+      .select("id, status, is_archived")
+      .in("id", ids);
+    const activeIds = new Set(
+      (studentRows ?? [])
+        .filter((r) => {
+          const row = r as Record<string, unknown>;
+          return !row.is_archived && String(row.status) === "active";
+        })
+        .map((r) => String((r as Record<string, unknown>).id)),
+    );
+    targetIds = ids.filter((id) => activeIds.has(id));
+  }
+
   const { data: existing } = await supabase
     .from("attendance")
     .select("student_id, status")
@@ -584,7 +608,7 @@ export async function finalizeAttendanceAction(args: {
     }),
   );
 
-  const toInsert = ids
+  const toInsert = targetIds
     .filter((id) => !existingMap.has(id))
     .map((student_id) => ({
       student_id,

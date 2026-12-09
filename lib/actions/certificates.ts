@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { requireOwner } from "@/lib/auth/session";
+import { todayInKarachi } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
 type Result<T = undefined> = { ok: true; data: T; message?: string } | { ok: false; error: string };
@@ -34,7 +35,7 @@ export async function approveCertificateAction(args: { student_id: string; level
     level_id: args.level_id,
     status: "approved",
     approved_by: session.profile.id,
-    issued_on: new Date().toISOString().slice(0, 10),
+    issued_on: todayInKarachi(),
   }).select("id").single();
   if (error || !data) return { ok: false, error: error?.message ?? "Could not create certificate." };
   revalidatePath("/owner/certificates");

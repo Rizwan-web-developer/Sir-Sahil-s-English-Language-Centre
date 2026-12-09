@@ -58,7 +58,11 @@ export async function createBatchAction(raw: BatchFormInput): Promise<ActionResu
 
   const rows = v.schedule.map((s) => ({ batch_id: batch.id, ...s }));
   const { error: schedErr } = await supabase.from("batch_schedule").insert(rows);
-  if (schedErr) return { ok: false, error: schedErr.message };
+  if (schedErr) {
+    // Don't leave a half-created batch with no timetable behind.
+    await supabase.from("batches").delete().eq("id", batch.id);
+    return { ok: false, error: schedErr.message };
+  }
 
   revalidatePath("/admin/batches");
   return { ok: true, data: { id: batch.id }, message: "Batch created.", warning: warning ?? undefined };
@@ -81,9 +85,23 @@ export async function updateBatchAction(id: string, raw: BatchFormInput): Promis
     notes: v.notes || null,
   }).eq("id", id);
   if (error) return { ok: false, error: error.message };
+
+  // Replace the timetable, but restore the old rows if the new ones are
+  // rejected — otherwise a failed edit leaves the batch with no schedule.
+  const { data: previousSchedule } = await supabase
+    .from("batch_schedule")
+    .select("day_of_week, session_type, start_time, end_time")
+    .eq("batch_id", id);
   await supabase.from("batch_schedule").delete().eq("batch_id", id);
   const { error: schedErr } = await supabase.from("batch_schedule").insert(v.schedule.map((s) => ({ batch_id: id, ...s })));
-  if (schedErr) return { ok: false, error: schedErr.message };
+  if (schedErr) {
+    if (previousSchedule?.length) {
+      await supabase.from("batch_schedule").insert(
+        previousSchedule.map((row) => ({ batch_id: id, ...(row as Record<string, unknown>) })),
+      );
+    }
+    return { ok: false, error: schedErr.message };
+  }
   revalidatePath("/admin/batches");
   revalidatePath(`/admin/batches/${id}`);
   return { ok: true, data: { id }, message: "Batch updated.", warning: warning ?? undefined };

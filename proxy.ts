@@ -7,10 +7,12 @@ import type { UserRole } from "@/types/domain";
 const PUBLIC_PATHS = ["/login", "/auth", "/verify"];
 
 /**
- * Machine-to-machine routes that authenticate themselves (Bearer secret or a
- * session check that must return JSON 401 rather than an HTML redirect).
+ * API routes authenticate themselves (Bearer secret or a session check) and
+ * must return JSON 401 rather than an HTML redirect — a fetch() that follows a
+ * redirect to /login otherwise receives HTML with status 200 and reports a
+ * confusing parse/network error instead of "sign in again".
  */
-const SELF_AUTH_PATHS = ["/api/cron", "/api/whatsapp"];
+const SELF_AUTH_PATHS = ["/api"];
 
 const AREA_RULES: Array<{ prefix: string; roles: UserRole[] }> = [
   { prefix: "/admin", roles: ["owner", "reception"] },
@@ -125,7 +127,9 @@ export async function proxy(request: NextRequest) {
 
     return response;
   } catch {
-    return isPublicPath(pathname) ? response : redirectWithCookies(request, "/login", response);
+    return isPublicPath(pathname) || isSelfAuthPath(pathname)
+      ? response
+      : redirectWithCookies(request, "/login", response);
   }
 }
 

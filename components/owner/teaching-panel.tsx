@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { CheckCircle2Icon, RotateCcwIcon, SkipForwardIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
+import { todayInKarachi } from "@/lib/format";
 import { assignAssignmentToBatchAction, markTopicCompletedAction, skipTopicAction, undoTopicProgressAction } from "@/lib/actions/curriculum";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,7 @@ export function TeachingPanel({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayInKarachi());
   const [note, setNote] = useState("");
   const [assignId, setAssignId] = useState("");
   const [skipTarget, setSkipTarget] = useState<string | null>(null);

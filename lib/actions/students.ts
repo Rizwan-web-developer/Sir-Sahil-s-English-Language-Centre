@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { requireRole, requireStaff } from "@/lib/auth/session";
 import { ensureMonthlyDues } from "@/lib/data/fees";
+import { todayInKarachi } from "@/lib/format";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -246,7 +247,7 @@ export async function updateStudentAction(
     if (row.active && !shouldBeActive) {
       await supabase
         .from("batch_students")
-        .update({ active: false, left_on: new Date().toISOString().slice(0, 10) })
+        .update({ active: false, left_on: todayInKarachi() })
         .eq("id", row.id);
     }
     if (!row.active && shouldBeActive) {
@@ -294,6 +295,17 @@ export async function setStudentStatusAction(input: {
     .update({ status: parsed.data.status, notes: notes || null })
     .eq("id", parsed.data.id);
   if (error) return { ok: false, error: error.message };
+
+  // Leaving/completing a course must also close the batch enrollments,
+  // otherwise the student keeps appearing in attendance sheets forever.
+  if (parsed.data.status === "left" || parsed.data.status === "completed") {
+    await supabase
+      .from("batch_students")
+      .update({ active: false, left_on: parsed.data.date || todayInKarachi() })
+      .eq("student_id", parsed.data.id)
+      .eq("active", true);
+  }
+
   revalidatePath("/admin/students");
   revalidatePath(`/admin/students/${parsed.data.id}`);
   return { ok: true, data: undefined, message: "Student status updated." };
@@ -344,6 +356,13 @@ export async function archiveStudentAction(id: string): Promise<ActionResult> {
     .update({ is_archived: true, status: "left" })
     .eq("id", id);
   if (error) return { ok: false, error: error.message };
+
+  await supabase
+    .from("batch_students")
+    .update({ active: false, left_on: todayInKarachi() })
+    .eq("student_id", id)
+    .eq("active", true);
+
   revalidatePath("/admin/students");
   redirect("/admin/students");
 }

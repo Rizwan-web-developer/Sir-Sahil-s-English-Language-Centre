@@ -129,6 +129,7 @@ const en = {
     portal: "Student portal",
   },
   sessions: {
+    conversation: "Conversation",
     grammar: "Grammar",
     both: "Both sessions",
   },
@@ -310,7 +311,7 @@ export function getDictionary(locale: Locale = defaultLocale): Dictionary {
 /** Default dictionary — safe to use in components until a locale switcher exists. */
 export const t = getDictionary();
 
-export function sessionLabel(type: "grammar"): string {
+export function sessionLabel(type: "conversation" | "grammar"): string {
   return t.sessions[type];
 }
 

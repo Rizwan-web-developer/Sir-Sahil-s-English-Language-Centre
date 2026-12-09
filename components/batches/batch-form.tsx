@@ -9,7 +9,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 
 import { createBatchAction, updateBatchAction } from "@/lib/actions/batches";
-import { formatTime } from "@/lib/format";
+import { formatTime, todayInKarachi } from "@/lib/format";
 import { batchFormSchema, type BatchFormInput, type BatchFormValues } from "@/lib/validation/batches";
 import { CourseManager } from "@/components/course/course-manager";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -62,7 +62,7 @@ export function BatchForm({ mode = "create", initial, courses, tree }: Props) {
       name: initial?.name ?? "",
       course_level_id: initial?.course_level_id ?? "",
       class_type: initial?.class_type ?? "weekday",
-      start_date: initial?.start_date ?? new Date().toISOString().slice(0, 10),
+      start_date: initial?.start_date ?? todayInKarachi(),
       start_time: initial?.start_time ?? "14:00",
       status: initial?.status ?? "active",
       notes: initial?.notes ?? "",

@@ -18,8 +18,19 @@ export async function POST(req: Request) {
   const message = "SELC test message: WhatsApp reminder system is configured correctly.";
   const provider = (process.env.WHATSAPP_PROVIDER ?? "log").toLowerCase();
 
+  // `log` never reaches WhatsApp, so do not pretend the test was delivered.
+  if (provider === "log") {
+    return NextResponse.json(
+      {
+        error:
+          "WHATSAPP_PROVIDER is 'log', so nothing was actually sent. Set it to 'worker' (VPS worker) or 'webhook' and try again.",
+      },
+      { status: 400 },
+    );
+  }
+
   // Direct providers answer immediately; the worker provider needs the queue.
-  if (provider === "log" || provider === "webhook") {
+  if (provider === "webhook") {
     const result = await sendWhatsApp(number, message);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
     return NextResponse.json({ ok: true, message: "Test message sent." });
