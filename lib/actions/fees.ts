@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { requireRole, requireStaff } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { todayInKarachi } from "@/lib/format";
 import { collectPaymentSchema, voidPaymentSchema, type CollectPaymentInput } from "@/lib/validation/fees";
 
 type ActionResult<T = undefined> =
@@ -30,9 +31,9 @@ function computeStatus(amountDue: number, discount: number, amountPaid: number, 
   const balance = Math.max(0, amountDue - discount - amountPaid);
   if (waived) return "waived" as const;
   if (balance <= 0) return "paid" as const;
-  const today = new Date().toISOString().slice(0, 10);
   if (amountPaid > 0) return "partial" as const;
-  if (dueDate < today) return "overdue" as const;
+  // Karachi (not UTC) decides whether the invoice is late.
+  if (dueDate < todayInKarachi()) return "overdue" as const;
   return "pending" as const;
 }
 
@@ -82,7 +83,10 @@ export async function collectPaymentAction(raw: CollectPaymentInput): Promise<Ac
     if (apply <= 0) continue;
     const newPaid = Number(r.amount_paid) + apply;
     const status = computeStatus(Number(r.amount_due), Number(r.discount), newPaid, String(r.due_date), r.status === "waived");
-    await supabase.from("fee_records").update({ amount_paid: newPaid, status }).eq("id", r.id);
+    await supabase
+      .from("fee_records")
+      .update({ amount_paid: newPaid, status, ...(status === "paid" ? { paid_at: new Date().toISOString() } : {}) })
+      .eq("id", r.id);
     remaining -= apply;
   }
 
@@ -98,10 +102,46 @@ export async function voidPaymentAction(raw: { payment_id: string; reason: strin
   const supabase = await createClient();
   const { data: payment } = await supabase.from("payments").select("*").eq("id", parsed.data.payment_id).maybeSingle();
   if (!payment) return { ok: false, error: "Payment not found." };
-  const p = payment as { id: string; notes?: string | null; fee_record_id?: string | null; amount?: number };
-  await supabase.from("payments").update({ amount: 0, notes: [p.notes, `VOIDED: ${parsed.data.reason}`].filter(Boolean).join(" | ") }).eq("id", p.id);
+
+  const p = payment as { id: string; notes?: string | null; fee_record_id?: string | null; amount?: number; student_id: string };
+  const amount = Math.max(0, Number(p.amount ?? 0));
+
+  // Reverse the money on the invoice(s) before deleting the payment. The old
+  // code set `amount = 0`, which the `amount > 0` constraint rejected, so the
+  // void silently did nothing and left the fee marked as paid.
+  let remaining = amount;
+  let feeQuery = supabase
+    .from("fee_records")
+    .select("id, amount_due, discount, amount_paid, due_date, status")
+    .eq("student_id", p.student_id)
+    .gt("amount_paid", 0)
+    .order("period_month", { ascending: true });
+
+  if (p.fee_record_id) feeQuery = feeQuery.eq("id", p.fee_record_id);
+
+  const { data: feeRows } = await feeQuery;
+  for (const row of (feeRows ?? []) as unknown as FeeRecordRow[]) {
+    if (remaining <= 0) break;
+    const paid = Number(row.amount_paid ?? 0);
+    const take = Math.min(paid, remaining);
+    if (take <= 0) continue;
+    const newPaid = paid - take;
+    const status = computeStatus(Number(row.amount_due), Number(row.discount), newPaid, String(row.due_date), row.status === "waived");
+    await supabase
+      .from("fee_records")
+      .update({ amount_paid: newPaid, status, ...(status === "paid" ? {} : { paid_at: null }) })
+      .eq("id", row.id);
+    remaining -= take;
+  }
+
+  // The audit trigger records the deleted row (old_data), so the payment is
+  // still traceable after removal.
+  const { error } = await supabase.from("payments").delete().eq("id", p.id);
+  if (error) return { ok: false, error: error.message };
+
   revalidatePath("/admin/fees");
-  return { ok: true, data: undefined, message: "Payment voided." };
+  revalidatePath(`/admin/students/${p.student_id}`);
+  return { ok: true, data: undefined, message: "Payment voided and invoice balance restored." };
 }
 
 export async function markFeePaidAction(raw: { fee_id: string; paid_on?: string }): Promise<ActionResult> {

@@ -169,10 +169,11 @@ export async function getStudentsForCollection(q: string) {
 
 export async function getFeeRecords(filters: { month?: string; status?: string; batch?: string } = {}) {
   const currentMonth = currentMonthStart().slice(0, 7);
-  // Only generate for the current month; historical months are read-only.
-  await ensureMonthlyDues(
-    filters.month && filters.month !== currentMonth ? { periodMonth: `${filters.month}-01` } : undefined,
-  );
+  // Only auto-generate the current month. Opening a past/future month must be
+  // read-only, otherwise viewing history created retroactive invoices.
+  if (!filters.month || filters.month === currentMonth) {
+    await ensureMonthlyDues();
+  }
   const supabase = await createClient();
   let q = supabase
     .from("fee_records")
