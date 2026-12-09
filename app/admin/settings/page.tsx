@@ -10,7 +10,8 @@ import { getSettings } from "@/lib/settings";
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
-  await requireStaff();
+  const { profile } = await requireStaff();
+  const canManageWhatsApp = profile.role === "owner";
   const settings = await getSettings();
   const initial: Record<string, string> = {
     platform_name: typeof settings.platform_name === "string" ? settings.platform_name : "",
@@ -20,7 +21,7 @@ export default async function SettingsPage() {
     <div className="space-y-4">
       <PageHeader eyebrow="Management" title="Settings" description="Platform branding and password." />
       <SettingsForm initial={initial} />
-      <WhatsAppSettingsCard />
+      <WhatsAppSettingsCard canManage={canManageWhatsApp} />
       <PasswordChangeForm />
     </div>
   );

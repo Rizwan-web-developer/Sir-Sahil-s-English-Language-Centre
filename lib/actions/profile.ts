@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { requireSession, requireStaff } from "@/lib/auth/session";
+import { invalidateSettingsCache } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -79,6 +80,8 @@ export async function uploadInstituteLogoAction(formData: FormData): Promise<Res
           : "institute_logo_url";
     const { error } = await supabase.from("settings").upsert({ key, value: url, updated_by: session.profile.id }, { onConflict: "key" });
     if (error) return { ok: false, error: error.message };
+
+    invalidateSettingsCache();
 
     revalidatePath("/admin", "layout");
     revalidatePath("/owner", "layout");

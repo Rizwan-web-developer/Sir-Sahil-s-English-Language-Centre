@@ -1,15 +1,14 @@
 import { NextResponse } from "next/server";
 
-import { requireOwner } from "@/lib/auth/session";
+import { authorizeApi } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizePakistaniNumber } from "@/lib/whatsapp/number";
 import { sendWhatsApp } from "@/lib/whatsapp/send";
 
 export async function POST(req: Request) {
-  try {
-    await requireOwner();
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await authorizeApi(["owner"]);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
   const body = await req.json().catch(() => ({}));

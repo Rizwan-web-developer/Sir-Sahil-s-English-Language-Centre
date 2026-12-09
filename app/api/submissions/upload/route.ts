@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { requireRole } from "@/lib/auth/session";
+import { authorizeApi } from "@/lib/auth/session";
 import { getOwnStudent } from "@/lib/data/dashboard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -33,8 +33,9 @@ function isAllowedMime(mime: string) {
 
 export async function POST(req: Request) {
   try {
-    const session = await requireRole(["student"]).catch(() => null);
-    if (!session) return NextResponse.json({ ok: false, error: "Unauthorized." }, { status: 401 });
+    const auth = await authorizeApi(["student"]);
+    if (!auth.ok) return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
+    const session = auth.session;
 
     const student = await getOwnStudent(session.profile.id);
     if (!student) return NextResponse.json({ ok: false, error: "Student record not found." }, { status: 404 });

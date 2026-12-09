@@ -38,8 +38,9 @@ export function formatTimeRange(
 
 function toDate(value: string | Date): Date {
   if (value instanceof Date) return value;
-  // Date-only strings are interpreted at noon to avoid timezone shifts.
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return new Date(`${value}T12:00:00`);
+  // Date-only strings are anchored at noon Pakistan time so the calendar day
+  // never shifts, no matter which timezone the server runs in.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return new Date(`${value}T12:00:00+05:00`);
   return new Date(value);
 }
 

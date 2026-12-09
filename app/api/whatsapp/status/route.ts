@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
-import { getSessionProfile } from "@/lib/auth/session";
-import { getSettings } from "@/lib/settings";
+import { authorizeApi } from "@/lib/auth/session";
+import { getSettingsFresh } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -9,12 +9,15 @@ export const dynamic = "force-dynamic";
 const WORKER_ONLINE_WINDOW_MS = 90_000;
 
 export async function GET() {
-  const session = await getSessionProfile();
-  if (!session || !["owner", "reception"].includes(session.profile.role)) {
-    return NextResponse.json({ status: "disconnected", error: "Unauthorized" }, { status: 401 });
+  const auth = await authorizeApi(["owner", "reception"]);
+  if (!auth.ok) {
+    return NextResponse.json({ status: "disconnected", error: auth.error }, { status: auth.status });
   }
 
-  const settings = await getSettings();
+  // Bypass the 60s settings cache so the card reflects connect/disconnect and
+  // worker heartbeats without a delay.
+  const settings = await getSettingsFresh();
+
   const status = typeof settings.whatsapp_status === "string" ? settings.whatsapp_status : "disconnected";
   const qr = typeof settings.whatsapp_qr === "string" ? settings.whatsapp_qr : null;
   const paused = Boolean(settings.whatsapp_queue_paused);
@@ -55,6 +58,7 @@ export async function GET() {
     workerOnline,
     seenAt,
     queue,
+    canManage: auth.session.profile.role === "owner",
     message: workerOnline ? undefined : "WhatsApp worker is not running. Start it on the VPS: pm2 start ecosystem.config.cjs",
   });
 }

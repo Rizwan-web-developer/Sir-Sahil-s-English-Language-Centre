@@ -78,3 +78,45 @@ export async function requireOwner(): Promise<SessionContext> {
 export async function requireStudent(): Promise<SessionContext> {
   return requireRole(["student"]);
 }
+
+const ROLE_LABEL: Record<UserRole, string> = {
+  owner: "the owner",
+  reception: "reception staff",
+  student: "students",
+};
+
+export type ApiAuthorization =
+  | { ok: true; session: SessionContext }
+  | { ok: false; status: 401 | 403; error: string };
+
+/**
+ * Non-redirecting authorisation for Route Handlers / JSON APIs.
+ *
+ * `requireRole()` uses `redirect()`, which throws `NEXT_REDIRECT`. Calling it
+ * inside a `try { ... } catch { return 401 }` block turns a legitimate
+ * redirect (or a wrong-role visit) into a misleading "Unauthorized" response.
+ * API routes must use this helper instead so they can return a correct
+ * 401 (not signed in) or 403 (signed in, wrong role) with a readable message.
+ */
+export async function authorizeApi(allowed: UserRole[]): Promise<ApiAuthorization> {
+  const session = await getSessionProfile();
+
+  if (!session) {
+    return { ok: false, status: 401, error: "Your session has expired. Please sign in again." };
+  }
+
+  if (!session.profile.is_active) {
+    return { ok: false, status: 403, error: "Your account is inactive. Please contact the owner." };
+  }
+
+  if (session.profile.must_change_password) {
+    return { ok: false, status: 403, error: "Please change your password before continuing." };
+  }
+
+  if (!allowed.includes(session.profile.role)) {
+    const allowedLabel = allowed.map((role) => ROLE_LABEL[role]).join(" or ");
+    return { ok: false, status: 403, error: `This action is restricted to ${allowedLabel}.` };
+  }
+
+  return { ok: true, session };
+}

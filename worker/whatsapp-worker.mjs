@@ -243,6 +243,19 @@ async function main() {
     try {
       await heartbeat();
 
+      // Honour an owner "Disconnect" click: close the live session so the next
+      // Connect produces a fresh QR instead of silently reusing the old one.
+      if (!DRY_RUN && isReady) {
+        const desired = String(await getSetting("whatsapp_status", "connected"));
+        if (desired === "disconnected") {
+          console.log("[whatsapp] disconnect requested — closing session");
+          isReady = false;
+          try { await client?.destroy(); } catch {}
+          client = null;
+          continue;
+        }
+      }
+
       if (!DRY_RUN && !isReady && !isConnecting) {
         const desired = String(await getSetting("whatsapp_status", "disconnected"));
         if (desired !== "disconnected" || client) {

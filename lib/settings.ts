@@ -11,10 +11,8 @@ export type SettingsMap = Record<string, unknown>;
 let settingsCache: { data: SettingsMap; expiresAt: number } | null = null;
 const SETTINGS_TTL_MS = 60_000;
 
-async function loadSettings(): Promise<SettingsMap> {
-  const now = Date.now();
-  if (settingsCache && settingsCache.expiresAt > now) return settingsCache.data;
-
+/** Query the settings table and merge it over the safe defaults. */
+async function querySettings(): Promise<SettingsMap> {
   const merged: SettingsMap = { ...DEFAULT_SETTINGS };
   try {
     let supabase;
@@ -30,8 +28,30 @@ async function loadSettings(): Promise<SettingsMap> {
   } catch {
     // Supabase might not be configured yet; defaults keep the UI usable.
   }
+  return merged;
+}
 
+async function loadSettings(): Promise<SettingsMap> {
+  const now = Date.now();
+  if (settingsCache && settingsCache.expiresAt > now) return settingsCache.data;
+
+  const merged = await querySettings();
   settingsCache = { data: merged, expiresAt: now + SETTINGS_TTL_MS };
+  return merged;
+}
+
+/** Drop the in-memory cache after a write so the UI reflects it immediately. */
+export function invalidateSettingsCache(): void {
+  settingsCache = null;
+}
+
+/**
+ * Always read from the database. Use for live/stateful keys (WhatsApp status)
+ * where a stale 60s cache would make the UI look broken.
+ */
+export async function getSettingsFresh(): Promise<SettingsMap> {
+  const merged = await querySettings();
+  settingsCache = { data: merged, expiresAt: Date.now() + SETTINGS_TTL_MS };
   return merged;
 }
 

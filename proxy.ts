@@ -90,14 +90,25 @@ export async function proxy(request: NextRequest) {
       );
     }
 
-    let role = user.app_metadata?.role as UserRole | undefined;
-    if (!role || !["owner", "reception", "student"].includes(role)) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .maybeSingle();
-      if (profile?.role) role = profile.role as UserRole;
+    // The database profile is the source of truth for the role. `app_metadata`
+    // can drift (e.g. an account renamed from owner to reception), which made
+    // the proxy allow a page that the server-side guards then rejected.
+    let role: UserRole | undefined;
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profile?.role && ["owner", "reception", "student"].includes(profile.role)) {
+      role = profile.role as UserRole;
+    }
+
+    if (!role) {
+      const metaRole = user.app_metadata?.role as UserRole | undefined;
+      if (metaRole && ["owner", "reception", "student"].includes(metaRole)) {
+        role = metaRole;
+      }
     }
 
     if (!role) {
